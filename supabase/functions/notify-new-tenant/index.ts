@@ -9,9 +9,9 @@
 // send-email-notification (which needs auth) or resolve admin emails under RLS.
 // This function runs with the service role and does both server-side.
 //
-// Public (verify_jwt = false) but spam-safe: it only sends when a profile with
-// the given email actually exists AND is still 'pending', and it's IP
-// rate-limited. It never returns tenant/admin data to the caller.
+// Public (verify_jwt = false) but spam-safe: it only sends for a recently
+// created pending profile, with per-IP and per-applicant limits. It never
+// returns tenant/admin data to the caller.
 // =============================================================================
 
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
@@ -22,24 +22,33 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// Basic in-memory IP rate limit (per edge instance): 10 requests / 10 min.
+// Per-instance limits: five calls per IP and one per applicant per 10 minutes.
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
-const MAX_PER_WINDOW = 10;
+const MAX_PER_WINDOW = 5;
+const JUST_CREATED_WINDOW_MS = 15 * 60 * 1000;
 const rateLimitStore = new Map<string, { count: number; resetTime: number }>();
 
-function rateLimited(ip: string): boolean {
-  const now = Date.now();
-  const rec = rateLimitStore.get(ip);
+export function rateLimited(key: string, maximum = MAX_PER_WINDOW, now = Date.now()): boolean {
+  const rec = rateLimitStore.get(key);
   if (!rec || now > rec.resetTime) {
-    rateLimitStore.set(ip, { count: 1, resetTime: now + RATE_LIMIT_WINDOW_MS });
+    rateLimitStore.set(key, { count: 1, resetTime: now + RATE_LIMIT_WINDOW_MS });
     return false;
   }
-  if (rec.count >= MAX_PER_WINDOW) return true;
+  if (rec.count >= maximum) return true;
   rec.count++;
   return false;
 }
 
-serve(async (req: Request): Promise<Response> => {
+export function isRecentlyCreatedPendingTenant(
+  tenant: { account_status?: string | null; created_at?: string | null } | null,
+  now = Date.now(),
+): boolean {
+  if (!tenant || tenant.account_status !== "pending" || !tenant.created_at) return false;
+  const createdAt = Date.parse(tenant.created_at);
+  return Number.isFinite(createdAt) && createdAt <= now && now - createdAt <= JUST_CREATED_WINDOW_MS;
+}
+
+export const handler = async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   // Generic success — never leaks whether the email/account exists.
@@ -61,8 +70,9 @@ serve(async (req: Request): Promise<Response> => {
       });
     }
 
-    const { email } = await req.json().catch(() => ({}));
-    if (!email || typeof email !== "string") return ok();
+    const body = await req.json().catch(() => ({}));
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!email || email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return ok();
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -72,12 +82,12 @@ serve(async (req: Request): Promise<Response> => {
     // the endpoint so it can't be used to spam admins with arbitrary content.
     const { data: tenant } = await admin
       .from("profiles")
-      .select("full_name, email, company_name, phone, account_status")
-      .ilike("email", email)
+      .select("full_name, email, company_name, phone, account_status, created_at")
+      .eq("email", email)
       .maybeSingle();
 
-    if (!tenant || tenant.account_status !== "pending") {
-      // No pending account for this email — nothing to notify about.
+    if (!tenant || !isRecentlyCreatedPendingTenant(tenant) || rateLimited(`applicant:${email}`, 1)) {
+      // No newly created pending account, or this applicant was already notified.
       return ok();
     }
 
@@ -119,4 +129,6 @@ serve(async (req: Request): Promise<Response> => {
     console.error("notify-new-tenant error:", err);
     return ok();
   }
-});
+};
+
+if (import.meta.main) serve(handler);

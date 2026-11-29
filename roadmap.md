@@ -26,3 +26,12 @@
 - [x] Merge push listeners into the generated worker and reuse its registration for subscriptions.
 - [x] Centralize guarded registration, minute/focus update checks, and input-safe reload behavior.
 - [x] Pass seven focused tests, verify a clean build and worker-free preview, and finalize for commit; real push delivery requires the published app.
+
+# Remaining critical security hardening
+- [x] Investigate and constrain ad-hoc and amendment creation without blocking legitimate requests.
+- [x] Allowlist push endpoints in storage and delivery; all six live subscriptions already use valid providers.
+- [x] Enforce current-step approval while preserving forwards, delegations, and ad-hoc resolution.
+- [x] Restrict new-tenant notifications to fresh pending profiles with per-IP and per-applicant limits.
+- [x] Add defense-in-depth profile update checks; reduce public QR lookup to status/dates with backward-compatible empty collections.
+- [x] Re-confirm guarded on-behalf inserts, gate-pass PDF document access, and admin-only workflow overrides.
+- [x] Pass 40 new and 87 existing isolated tests, verify live policies/deployed endpoints and clean build, and check the public page without creating users or sessions.

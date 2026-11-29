@@ -106,6 +106,13 @@
       "when": 1795696510973,
       "tag": "0014_use_private_assignment_for_workflow_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795939449443,
+      "tag": "0015_harden_approval_creation_push_and_profiles",
+      "breakpoints": true
     }
   ]
 }

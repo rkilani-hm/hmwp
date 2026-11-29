@@ -394,7 +394,7 @@ function getLegacyNextApprovalStep(
 // Main handler
 // =============================================================================
 
-const handler = async (req: Request): Promise<Response> => {
+export const handler = async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
@@ -568,6 +568,29 @@ const handler = async (req: Request): Promise<Response> => {
     // never approve (they are never non-tenant staff, never a valid delegate).
     // -----------------------------------------------------------------------
     const roleField = role.toLowerCase().replace(/ /g, "_");
+
+    // Holding a role is not enough: the permit must currently await that exact
+    // step. The active-approvers view also excludes later unresolved steps and
+    // terminal permits. Forwarded/delegated users still pass the separate
+    // authorize_permit_approval check below for this same current role.
+    const { data: activeStep, error: activeStepError } = await adminClient
+      .from("permit_active_approvers")
+      .select("role_name")
+      .eq("permit_id", permitId)
+      .eq("role_name", roleField)
+      .limit(1)
+      .maybeSingle();
+    if (activeStepError) {
+      console.error("Current approval step check failed:", activeStepError);
+      return new Response(JSON.stringify({ error: "Could not verify the current approval step" }), {
+        status: 500, headers: { "Content-Type": "application/json", ...corsHeaders },
+      });
+    }
+    if (!activeStep) {
+      return new Response(JSON.stringify({
+        error: "This permit is not currently awaiting your approval step. Refresh the permit and review its current status.",
+      }), { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } });
+    }
 
     const { data: authz, error: authzError } = await adminClient.rpc(
       "authorize_permit_approval",
@@ -1104,4 +1127,4 @@ const handler = async (req: Request): Promise<Response> => {
   }
 };
 
-serve(handler);
+if (import.meta.main) serve(handler);

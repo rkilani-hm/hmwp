@@ -1,4 +1,5 @@
 import { authenticate, AccessError, mayPush } from '../_shared/notification-security.ts';
+import { isAllowedPushEndpoint } from '../_shared/push-endpoint.ts';
 import { z } from 'npm:zod@3';
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -416,7 +417,13 @@ export const handler = async (req: Request) => {
     // Note: we do NOT early-return when there are no Web Push subscriptions —
     // a user may be reachable only on a native device (device_tokens/FCM).
     const subs = subscriptions || [];
-    console.log(`Sending Web Push to ${subs.length} subscriptions`);
+    const invalidEndpoints = subs.filter(sub => !isAllowedPushEndpoint(sub.endpoint)).map(sub => sub.endpoint);
+    if (invalidEndpoints.length > 0) {
+      await supabase.from('push_subscriptions').delete().in('endpoint', invalidEndpoints);
+      console.warn(`Discarded ${invalidEndpoints.length} non-allowlisted Web Push subscriptions`);
+    }
+    const validSubs = subs.filter(sub => isAllowedPushEndpoint(sub.endpoint));
+    console.log(`Sending Web Push to ${validSubs.length} allowlisted subscriptions`);
 
     const payload = {
       title,
@@ -426,9 +433,9 @@ export const handler = async (req: Request) => {
       data: data || {},
     };
 
-    const results = subs.length
+    const results = validSubs.length
       ? await Promise.all(
-          subs.map(sub =>
+          validSubs.map(sub =>
             sendPushNotification(
               { endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth },
               payload,
@@ -444,7 +451,7 @@ export const handler = async (req: Request) => {
 
     // Remove failed Web Push subscriptions (likely expired)
     if (webFailed.length > 0) {
-      const failedEndpoints = subs
+      const failedEndpoints = validSubs
         .filter((_, i) => !results[i].success)
         .map(sub => sub.endpoint);
 
@@ -497,15 +504,15 @@ export const handler = async (req: Request) => {
     }
 
     console.log(
-      `Push sent: web ${webSuccessful}/${subs.length}, mobile ${mobileSent} ` +
-      `(failed web ${webFailed.length}, mobile ${mobileFailed})`
+      `Push sent: web ${webSuccessful}/${validSubs.length}, mobile ${mobileSent} ` +
+      `(failed web ${webFailed.length}, discarded ${invalidEndpoints.length}, mobile ${mobileFailed})`
     );
 
     return new Response(JSON.stringify({
       success: true,
       sent: webSuccessful + mobileSent,
       failed: webFailed.length + mobileFailed,
-      web: { sent: webSuccessful, failed: webFailed.length },
+      web: { sent: webSuccessful, failed: webFailed.length, discarded: invalidEndpoints.length },
       mobile: { sent: mobileSent, failed: mobileFailed },
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

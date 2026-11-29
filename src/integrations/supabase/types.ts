@@ -3631,6 +3631,19 @@ export type Database = {
         Args: { _user_a: string; _user_b: string }
         Returns: boolean
       }
+      self_profile_privileged_fields_unchanged: {
+        Args: {
+          p_account_status: string
+          p_actor_type: string
+          p_company_id: string
+          p_company_name: string
+          p_department_id: string
+          p_id: string
+          p_is_active: boolean
+          p_is_vip: boolean
+        }
+        Returns: boolean
+      }
       set_tenant_vip: {
         Args: { p_is_vip: boolean; p_tenant: string }
         Returns: undefined
