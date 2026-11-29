@@ -21,6 +21,13 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray;
 }
 
+async function getReadyPwaRegistration(): Promise<ServiceWorkerRegistration | null> {
+  const existingRegistration = await navigator.serviceWorker.getRegistration('/');
+  if (!existingRegistration) return null;
+
+  return navigator.serviceWorker.ready;
+}
+
 export interface PushNotificationState {
   isSupported: boolean;
   isSubscribed: boolean;
@@ -50,7 +57,17 @@ export function usePushNotifications() {
     }
 
     try {
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await getReadyPwaRegistration();
+      if (!registration) {
+        setState({
+          isSupported: true,
+          isSubscribed: false,
+          isLoading: false,
+          permission: Notification.permission,
+        });
+        return;
+      }
+
       const subscription = await (registration as any).pushManager.getSubscription();
       
       // Also check if subscription exists in database
@@ -78,7 +95,7 @@ export function usePushNotifications() {
     }
   }, [isSupported, user]);
 
-  // Register service worker and subscribe to push
+  // Subscribe through the existing PWA service worker
   const subscribe = useCallback(async () => {
     if (!isSupported() || !user) {
       toast.error('Push notifications are not supported');
@@ -102,12 +119,14 @@ export function usePushNotifications() {
         return false;
       }
 
-      // Register service worker for push
-      const registration = await navigator.serviceWorker.register('/push-sw.js', {
-        scope: '/'
-      });
-      
-      await navigator.serviceWorker.ready;
+      // Reuse the single PWA registration; its generated worker imports the
+      // push listeners from public/push-sw.js.
+      const registration = await getReadyPwaRegistration();
+      if (!registration) {
+        toast.error('Push notifications are available in the published app');
+        setState(prev => ({ ...prev, isLoading: false, permission }));
+        return false;
+      }
 
       // Subscribe to push
       const applicationServerKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
@@ -159,8 +178,10 @@ export function usePushNotifications() {
     setState(prev => ({ ...prev, isLoading: true }));
 
     try {
-      const registration = await navigator.serviceWorker.ready;
-      const subscription = await (registration as any).pushManager.getSubscription();
+      const registration = await getReadyPwaRegistration();
+      const subscription = registration
+        ? await (registration as any).pushManager.getSubscription()
+        : null;
 
       if (subscription) {
         // Unsubscribe from push manager

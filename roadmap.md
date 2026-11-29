@@ -20,3 +20,9 @@
 - [x] Correct rework email status validation and add isolated regression coverage.
 - [x] Verify deployed changes, clean build, resolve findings, and finalize for commit; 53 isolated tests passed, live privilege/count checks passed, no sessions or real messages created.
 - [x] Sweep approval-assignment and rework-notification sibling paths; fix workflow-trigger assignment and enum-safe All Permits pending counts; preserve settled records and unrelated permissions.
+
+# Consolidated PWA and push worker
+- [x] Inspect the PWA and push registration paths and confirm the competing root-scope registration.
+- [x] Merge push listeners into the generated worker and reuse its registration for subscriptions.
+- [x] Centralize guarded registration, minute/focus update checks, and input-safe reload behavior.
+- [x] Pass seven focused tests, verify a clean build and worker-free preview, and finalize for commit; real push delivery requires the published app.
