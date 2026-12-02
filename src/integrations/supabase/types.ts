@@ -24,6 +24,7 @@ export type Database = {
           performed_by_id: string | null
           permit_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string
@@ -65,6 +66,7 @@ export type Database = {
           record_identifier: string
           record_type: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string
@@ -104,6 +106,7 @@ export type Database = {
           valid_from: string
           valid_to: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           delegate_id: string
@@ -160,6 +163,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -191,6 +195,7 @@ export type Database = {
           trade: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           contact_person?: string | null
           created_at?: string
@@ -199,7 +204,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           name: string
-          normalized_name?: string | null
+          normalized_name?: never
           notes?: string | null
           phone?: string | null
           trade?: string | null
@@ -213,7 +218,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           name?: string
-          normalized_name?: string | null
+          normalized_name?: never
           notes?: string | null
           phone?: string | null
           trade?: string | null
@@ -227,6 +232,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -249,6 +255,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           device_info?: string | null
@@ -272,7 +279,7 @@ export type Database = {
       email_delivery_logs: {
         Row: {
           attempt_count: number
-          attempt_history: Json
+          attempt_history: NonNullable<Json>
           created_at: string
           delivered_at: string | null
           duration_ms: number | null
@@ -290,9 +297,10 @@ export type Database = {
           subject: string | null
           throttle_count: number
         }
+        ComputedFields: never
         Insert: {
           attempt_count?: number
-          attempt_history?: Json
+          attempt_history?: NonNullable<Json>
           created_at?: string
           delivered_at?: string | null
           duration_ms?: number | null
@@ -312,7 +320,7 @@ export type Database = {
         }
         Update: {
           attempt_count?: number
-          attempt_history?: Json
+          attempt_history?: NonNullable<Json>
           created_at?: string
           delivered_at?: string | null
           duration_ms?: number | null
@@ -357,6 +365,7 @@ export type Database = {
           webauthn_credential_id: string | null
           workflow_step_id: string | null
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approver_email?: string | null
@@ -469,6 +478,7 @@ export type Database = {
           id: string
           tier: string
         }
+        ComputedFields: never
         Insert: {
           approval_id?: string | null
           author_department_id?: string | null
@@ -539,6 +549,7 @@ export type Database = {
           remarks: string | null
           serial_number: number
         }
+        ComputedFields: never
         Insert: {
           gate_pass_id: string
           id?: string
@@ -582,6 +593,7 @@ export type Database = {
           updated_at: string | null
           workflow_template_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -675,6 +687,7 @@ export type Database = {
           vehicle_license_plate: string | null
           vehicle_make_model: string | null
         }
+        ComputedFields: never
         Insert: {
           archived_at?: string | null
           archived_by?: string | null
@@ -840,6 +853,7 @@ export type Database = {
           type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           gate_pass_id?: string | null
@@ -895,6 +909,7 @@ export type Database = {
           label: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string | null
@@ -931,6 +946,7 @@ export type Database = {
           target_user_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           auth_method?: string | null
@@ -995,6 +1011,7 @@ export type Database = {
           resolved_by_name: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           added_id_count?: number | null
           amendment_type: string
@@ -1067,6 +1084,7 @@ export type Database = {
           webauthn_credential_id: string | null
           workflow_step_id: string | null
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approver_email?: string | null
@@ -1180,6 +1198,7 @@ export type Database = {
           updated_at: string
           uploaded_by: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_category"]
@@ -1244,6 +1263,7 @@ export type Database = {
           permit_id: string
           tier: string
         }
+        ComputedFields: never
         Insert: {
           approval_id?: string | null
           author_department_id?: string | null
@@ -1316,6 +1336,7 @@ export type Database = {
           role_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           forwarded_by: string
@@ -1386,6 +1407,7 @@ export type Database = {
           reason: string | null
           user_agent: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -1437,6 +1459,7 @@ export type Database = {
           permit_id: string
           workflow_step_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           created_by?: string | null
@@ -1498,6 +1521,7 @@ export type Database = {
           unit: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           account_approved_at?: string | null
           account_rejected_at?: string | null
@@ -1575,6 +1599,7 @@ export type Database = {
           id: string
           ip: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1597,6 +1622,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth: string
           created_at?: string
@@ -1623,6 +1649,7 @@ export type Database = {
           updated_at: string
           work_type_id: string
         }
+        ComputedFields: never
         Insert: {
           request_category: string
           updated_at?: string
@@ -1650,6 +1677,7 @@ export type Database = {
           permission_id: string
           role_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -1704,6 +1732,7 @@ export type Database = {
           name: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           description?: string | null
@@ -1742,6 +1771,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           enabled?: boolean
           filename_template?: string | null
@@ -1785,6 +1815,7 @@ export type Database = {
           status: string
           web_url: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error_message?: string | null
@@ -1834,6 +1865,7 @@ export type Database = {
           user_name: string
           webauthn_credential_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           auth_method?: string | null
@@ -1907,6 +1939,7 @@ export type Database = {
           id: string
           name: string | null
         }
+        ComputedFields: never
         Insert: {
           holiday_date: string
           id?: string
@@ -1927,6 +1960,7 @@ export type Database = {
           urgency: string
           work_type_id: string
         }
+        ComputedFields: never
         Insert: {
           hours: number
           id?: string
@@ -1963,6 +1997,7 @@ export type Database = {
           updated_by: string | null
           working_days: number[]
         }
+        ComputedFields: never
         Insert: {
           business_end?: string
           business_start?: string
@@ -1995,6 +2030,7 @@ export type Database = {
           tenant_id: string
           usage_count: number
         }
+        ComputedFields: never
         Insert: {
           contractor_id: string
           first_used_at?: string
@@ -2034,6 +2070,7 @@ export type Database = {
           tenant_id: string
           unit: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           floor?: string
@@ -2069,6 +2106,7 @@ export type Database = {
           user_email: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           action_type: string
           created_at?: string
@@ -2097,6 +2135,7 @@ export type Database = {
           role_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role_id: string
@@ -2142,6 +2181,7 @@ export type Database = {
           token: string
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           approver_user_id: string
           created_at?: string
@@ -2186,6 +2226,7 @@ export type Database = {
           user_id: string | null
           wa_message_id: string | null
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -2231,7 +2272,7 @@ export type Database = {
       }
       wa_sessions: {
         Row: {
-          collected_fields: Json
+          collected_fields: NonNullable<Json>
           created_at: string
           expires_at: string | null
           id: string
@@ -2242,8 +2283,9 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
-          collected_fields?: Json
+          collected_fields?: NonNullable<Json>
           created_at?: string
           expires_at?: string | null
           id?: string
@@ -2255,7 +2297,7 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
-          collected_fields?: Json
+          collected_fields?: NonNullable<Json>
           created_at?: string
           expires_at?: string | null
           id?: string
@@ -2270,7 +2312,7 @@ export type Database = {
       }
       webauthn_challenges: {
         Row: {
-          binding: Json
+          binding: NonNullable<Json>
           challenge: string
           consumed: boolean
           created_at: string
@@ -2279,8 +2321,9 @@ export type Database = {
           purpose: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
-          binding?: Json
+          binding?: NonNullable<Json>
           challenge: string
           consumed?: boolean
           created_at?: string
@@ -2290,7 +2333,7 @@ export type Database = {
           user_id: string
         }
         Update: {
-          binding?: Json
+          binding?: NonNullable<Json>
           challenge?: string
           consumed?: boolean
           created_at?: string
@@ -2316,6 +2359,7 @@ export type Database = {
           transports: string[] | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           aaguid?: string | null
           backup_eligible?: boolean | null
@@ -2356,6 +2400,7 @@ export type Database = {
           name: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           description?: string | null
@@ -2507,6 +2552,7 @@ export type Database = {
           workflow_modified_at: string | null
           workflow_modified_by: string | null
         }
+        ComputedFields: never
         Insert: {
           archived_at?: string | null
           archived_by?: string | null
@@ -2813,6 +2859,7 @@ export type Database = {
           work_type_id: string
           workflow_step_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -2859,6 +2906,7 @@ export type Database = {
           requires_pmd_coordinator: boolean | null
           workflow_template_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2909,6 +2957,7 @@ export type Database = {
           updated_at: string | null
           workflow_template_id: string
         }
+        ComputedFields: never
         Insert: {
           can_be_skipped?: boolean | null
           created_at?: string | null
@@ -2969,18 +3018,19 @@ export type Database = {
           notes: string | null
           published_at: string
           published_by: string | null
-          steps_snapshot: Json
+          steps_snapshot: NonNullable<Json>
           version: number
           workflow_template_id: string
           workflow_type: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           name: string
           notes?: string | null
           published_at?: string
           published_by?: string | null
-          steps_snapshot: Json
+          steps_snapshot: NonNullable<Json>
           version: number
           workflow_template_id: string
           workflow_type: string
@@ -2991,7 +3041,7 @@ export type Database = {
           notes?: string | null
           published_at?: string
           published_by?: string | null
-          steps_snapshot?: Json
+          steps_snapshot?: NonNullable<Json>
           version?: number
           workflow_template_id?: string
           workflow_type?: string
@@ -3012,6 +3062,7 @@ export type Database = {
           version: number
           workflow_type: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           description?: string | null
@@ -3047,6 +3098,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           added_by?: string | null
           created_at?: string
@@ -3074,6 +3126,7 @@ export type Database = {
           user_count: number | null
           workflow_step_count: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       gate_pass_active_approvers: {
@@ -3090,6 +3143,7 @@ export type Database = {
           role_id: string | null
           role_name: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       gate_pass_pending_approvals: {
@@ -3121,6 +3175,7 @@ export type Database = {
           webauthn_credential_id: string | null
           workflow_step_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "gate_pass_approvals_gate_pass_id_fkey"
@@ -3201,6 +3256,7 @@ export type Database = {
           work_type_id: string | null
           workflow_step_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "permit_approvals_permit_id_fkey"
@@ -3274,6 +3330,7 @@ export type Database = {
           webauthn_credential_id: string | null
           workflow_step_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "permit_approvals_permit_id_fkey"
@@ -3334,7 +3391,7 @@ export type Database = {
         Returns: string
       }
       approver_pending_digest: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           approver_id: string
           contractor_name: string
@@ -3368,13 +3425,16 @@ export type Database = {
         Args: { p_adhoc_id: string }
         Returns: undefined
       }
-      cleanup_expired_webauthn_challenges: { Args: never; Returns: undefined }
+      cleanup_expired_webauthn_challenges: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       compute_sla_deadline: {
         Args: { _from?: string; _urgency: string; _work_type_id: string }
         Returns: string
       }
       contractor_overview: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           contact_person: string
           created_at: string
@@ -3399,7 +3459,10 @@ export type Database = {
           usage_count: number
         }[]
       }
-      current_user_account_status: { Args: never; Returns: string }
+      current_user_account_status: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       ensure_pending_status_for_role: {
         Args: { role_name: string }
         Returns: undefined
@@ -3433,29 +3496,32 @@ export type Database = {
         }
         Returns: string
       }
-      get_gate_pass_stats: { Args: never; Returns: Json }
+      get_gate_pass_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       get_my_action_role: { Args: { p_permit_id: string }; Returns: string }
       get_my_effective_roles: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           role_name: string
         }[]
       }
       get_my_gate_pass_inbox: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           gate_pass_id: string
           pass_created_at: string
         }[]
       }
       get_my_inbox_permits: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           permit_id: string
           sla_deadline: string
         }[]
       }
-      get_my_permissions: { Args: never; Returns: string[] }
+      get_my_permissions: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       get_pending_status_for_role: {
         Args: { role_name: string }
         Returns: string
@@ -3492,7 +3558,7 @@ export type Database = {
         }[]
       }
       get_request_category_work_types: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           request_category: string
           work_type_id: string
@@ -3500,7 +3566,7 @@ export type Database = {
         }[]
       }
       get_user_activation_status: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           activated: boolean
           id: string
@@ -3510,7 +3576,7 @@ export type Database = {
         }[]
       }
       get_user_department: { Args: { p_user: string }; Returns: string }
-      get_work_permit_stats: { Args: never; Returns: Json }
+      get_work_permit_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -3534,7 +3600,7 @@ export type Database = {
         }[]
       }
       list_companies: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           id: string
           name: string
@@ -3542,7 +3608,7 @@ export type Database = {
         }[]
       }
       list_delegatable_employees: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           email: string
           full_name: string
@@ -3550,7 +3616,7 @@ export type Database = {
         }[]
       }
       list_onbehalf_tenants: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           company_name: string
           email: string
@@ -3562,7 +3628,7 @@ export type Database = {
         }[]
       }
       list_work_types_for_caller: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           created_at: string
           id: string
@@ -3585,7 +3651,7 @@ export type Database = {
         }
       }
       list_work_types_with_scope: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           id: string
           is_internal: boolean
@@ -3593,14 +3659,23 @@ export type Database = {
         }[]
       }
       next_gate_pass_number: { Args: { target_date: string }; Returns: string }
-      next_gate_pass_number_today: { Args: never; Returns: string }
+      next_gate_pass_number_today: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       next_permit_number: { Args: { target_date: string }; Returns: string }
-      next_permit_number_today: { Args: never; Returns: string }
+      next_permit_number_today: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       notify_gate_pass_active_approvers: {
         Args: { p_gate_pass_id: string; p_notification_type?: string }
         Returns: Json
       }
-      notify_pending_approvers_backfill: { Args: never; Returns: number }
+      notify_pending_approvers_backfill: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       notify_permit_active_approvers: {
         Args: { p_notification_type?: string; p_permit_id: string }
         Returns: Json
@@ -3609,7 +3684,10 @@ export type Database = {
         Args: { p_permit_id: string }
         Returns: Json
       }
-      reassign_all_active_permits: { Args: never; Returns: Json }
+      reassign_all_active_permits: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       reassign_permit_approvals: {
         Args: { p_permit_id: string }
         Returns: Json
@@ -3648,7 +3726,10 @@ export type Database = {
         Args: { p_is_vip: boolean; p_tenant: string }
         Returns: undefined
       }
-      sync_profile_emails_from_auth: { Args: never; Returns: Json }
+      sync_profile_emails_from_auth: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       upsert_contractor: {
         Args: {
           p_contact_person?: string
