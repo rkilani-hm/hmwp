@@ -29,6 +29,7 @@ export interface PhotoshootPdfMeta {
   requesterName?: string;
   /** Base URL for the public verification page the QR points at. */
   baseUrl?: string;
+  verifyToken?: string;
 }
 
 export type PhotoshootApproval = ApprovalRow;
@@ -358,6 +359,7 @@ export async function buildPhotoshootPdf(
     pdf, W, M, fonts,
     permitNo: meta.permitNo,
     baseUrl: meta.baseUrl,
+    verifyToken: meta.verifyToken,
     formRef: ['MPR 13/03/F/I/01', 'Version 1.1  ·  For Internal & External Use'],
     note: meta.requesterName ? `Submitted by: ${meta.requesterName}` : undefined,
   });

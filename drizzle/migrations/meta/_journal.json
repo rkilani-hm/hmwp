@@ -113,6 +113,13 @@
       "when": 1795939449443,
       "tag": "0015_harden_approval_creation_push_and_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796196787810,
+      "tag": "0016_add_work_permit_verification_tokens",
+      "breakpoints": true
     }
   ]
 }

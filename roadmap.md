@@ -35,3 +35,9 @@
 - [x] Add defense-in-depth profile update checks; reduce public QR lookup to status/dates with backward-compatible empty collections.
 - [x] Re-confirm guarded on-behalf inserts, gate-pass PDF document access, and admin-only workflow overrides.
 - [x] Pass 40 new and 87 existing isolated tests, verify live policies/deployed endpoints and clean build, and check the public page without creating users or sessions.
+
+# Gated public permit full view
+- [x] Add a private per-permit verification token without changing the minimal public status lookup.
+- [x] Restore full public permit details only for a valid QR token or the Kuwait geofence, with rate limiting and view auditing.
+- [x] Carry the token in both PDF QR generators and restore the full-details status-page layout with a restricted-state explanation.
+- [x] Deploy and verify the gated function, run focused checks and a clean build, and commit the completed change.

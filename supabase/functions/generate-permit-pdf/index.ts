@@ -398,7 +398,7 @@ const serve_handler = async (req: Request): Promise<Response> => {
       // Create the public verification URL (points to /status for unauthenticated access).
       // Env-driven; was hardcoded to the old hmwp.lovable.app domain.
       const verificationBaseUrl = Deno.env.get("HMWP_BASE_URL") || "https://www.hmwp.alhamra.com.kw";
-      const verificationUrl = `${verificationBaseUrl}/status?permit=${encodeURIComponent(permitNoForQr)}`;
+      const verificationUrl = `${verificationBaseUrl}/status?permit=${encodeURIComponent(permitNoForQr)}${permit.verify_token ? `&t=${encodeURIComponent(permit.verify_token)}` : ""}`;
       
       qrCode = qrcode(0, "M");
       qrCode.addData(verificationUrl);

@@ -35,6 +35,7 @@ export interface GatePassPdfMeta {
   tenantCompany?: string;
   submittedAt?: string;
   baseUrl?: string;
+  verifyToken?: string;
 }
 
 export interface GatePassPdfExtras {
@@ -313,6 +314,7 @@ export async function buildGatePassPdf(
     pdf, W, M, fonts,
     permitNo: meta.permitNo,
     baseUrl: meta.baseUrl,
+    verifyToken: meta.verifyToken,
     formRef: ['AL HAMRA REAL ESTATE COMPANY', 'Material Gate Pass'],
     note: 'Not valid until approved',
   });

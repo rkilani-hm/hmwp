@@ -357,7 +357,7 @@ export async function drawAttachmentPages(opts: {
 /** Footer on every page: form reference, page numbers and the verification QR. */
 export function drawFooters(opts: {
   pdf: PDFDocument; W: number; M: number; fonts: Fonts;
-  permitNo?: string; baseUrl?: string; formRef?: string[]; note?: string;
+  permitNo?: string; baseUrl?: string; formRef?: string[]; note?: string; verifyToken?: string;
 }) {
   const { pdf, W, M, fonts, permitNo } = opts;
 
@@ -366,7 +366,7 @@ export function drawFooters(opts: {
     try {
       const base = (opts.baseUrl || 'https://www.hmwp.alhamra.com.kw').replace(/\/$/, '');
       qr = qrcode(0, 'M');
-      qr.addData(`${base}/status?permit=${encodeURIComponent(permitNo)}`);
+      qr.addData(`${base}/status?permit=${encodeURIComponent(permitNo)}${opts.verifyToken ? `&t=${encodeURIComponent(opts.verifyToken)}` : ''}`);
       qr.make();
     } catch { qr = null; }
   }

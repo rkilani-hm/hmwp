@@ -73,7 +73,7 @@ deno test --allow-read --allow-env --allow-net --allow-sys --node-modules-dir=no
 
 ### Security Pass 3 — isolated approval, push, profile, and public-access regressions
 
-`security_pass_three.test.ts` executes migration 0015 in in-memory PostgreSQL with synthetic rows. It covers pending-only ad-hoc/amendment creation, trusted resolution, push endpoint validation, ordinary self-edits, and admin profile control. `security_pass_three_edge.test.ts` mocks every network call and covers out-of-turn signatures, sender-side SSRF blocking, minimal public status responses, and fresh-pending tenant notifications. Neither creates accounts or sessions.
+`security_pass_three.test.ts` executes migration 0015 in in-memory PostgreSQL with synthetic rows. It covers pending-only ad-hoc/amendment creation, trusted resolution, push endpoint validation, ordinary self-edits, and admin profile control. `security_pass_three_edge.test.ts` mocks every network call and covers out-of-turn signatures, sender-side SSRF blocking, token/geofence-gated public full-permit views, and fresh-pending tenant notifications. Neither creates accounts or sessions.
 
 ```bash
 deno test --allow-read --allow-env --allow-net --allow-sys --node-modules-dir=none \

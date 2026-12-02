@@ -2539,6 +2539,7 @@ export type Database = {
           unit: string
           updated_at: string
           urgency: string | null
+          verify_token: string
           work_date_from: string
           work_date_to: string
           work_description: string
@@ -2670,6 +2671,7 @@ export type Database = {
           unit: string
           updated_at?: string
           urgency?: string | null
+          verify_token?: string
           work_date_from: string
           work_date_to: string
           work_description: string
@@ -2800,6 +2802,7 @@ export type Database = {
           unit?: string
           updated_at?: string
           urgency?: string | null
+          verify_token?: string
           work_date_from?: string
           work_date_to?: string
           work_description?: string

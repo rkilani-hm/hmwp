@@ -220,6 +220,7 @@ export default function PermitDetail({ currentRole }: PermitDetailProps) {
         permitNo: permit.permit_no,
         status: permit.status,
         requesterName: (permit as any).requester_name,
+        verifyToken: (permit as any).verify_token,
       };
 
       const { loadPdfAssets } = await import('@/lib/pdf/brand');
