@@ -26,6 +26,7 @@ import SharePointArchiveConfig from './admin/SharePointArchiveConfig';
 import UserActivityLogs from './admin/UserActivityLogs';
 import MyPerformance from './MyPerformance';
 import ApproverPerformance from './admin/ApproverPerformance';
+import TenantActivity from './admin/TenantActivity';
 import ScanVerify from './ScanVerify';
 import GenerateVapidKeys from './admin/GenerateVapidKeys';
 import QRCodePoster from './admin/QRCodePoster';
@@ -128,9 +129,13 @@ const Index = () => {
           path="my-performance" 
           element={isApprover ? <MyPerformance /> : <Navigate to="/" replace />} 
         />
-        <Route 
-          path="approver-performance" 
-          element={isAdmin ? <ApproverPerformance /> : <Navigate to="/" replace />} 
+        <Route
+          path="approver-performance"
+          element={isAdmin ? <ApproverPerformance /> : <Navigate to="/" replace />}
+        />
+        <Route
+          path="tenant-activity"
+          element={isAdmin ? <TenantActivity /> : <Navigate to="/" replace />}
         />
         <Route path="scan-verify" element={<ScanVerify />} />
         <Route path="delegations" element={isApprover ? <MyDelegations /> : <Navigate to="/" replace />} />
