@@ -68,3 +68,10 @@ verify_jwt = false
 
 [functions.ai-copilot]
 verify_jwt = false
+
+# hq-broker authenticates callers itself (egress-IP allowlist + HMAC-SHA256
+# signature), not via a Supabase JWT. verify_jwt must stay false so HQ's signed
+# requests reach the function's own auth check instead of being rejected at the
+# gateway with a 401. See supabase/functions/hq-broker/README.md.
+[functions.hq-broker]
+verify_jwt = false
