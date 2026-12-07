@@ -1,4 +1,5 @@
 import { authenticate, AccessError, requireDocumentAccess } from '../_shared/notification-security.ts';
+import { escapeHtml } from "../_shared/html-escape.ts";
 import { z } from 'npm:zod@3';
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
@@ -141,7 +142,7 @@ export const handler = async (req: Request): Promise<Response> => {
           <tr>
             <td style="padding: 40px;">
               <p style="margin: 0 0 20px 0; font-size: 16px; line-height: 1.6; color: #374151;">
-                Dear ${recipientName || "Client Representative"},
+                Dear ${escapeHtml(recipientName || "Client Representative")},
               </p>
               <p style="margin: 0 0 20px 0; font-size: 16px; line-height: 1.6; color: #374151;">
                 Please find attached the approved gate pass <strong>${gp.pass_no}</strong> for your records. The PDF document includes all details, item listings, and approval signatures.

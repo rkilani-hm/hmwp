@@ -471,7 +471,7 @@ export const handler = async (req: Request): Promise<Response> => {
         },
       });
       if ("error" in result) {
-        console.error("WebAuthn verification failed for user:", user.email, "reason:", result.error);
+        console.error("WebAuthn verification failed for user:", user.id, "reason:", result.error);
         return new Response(JSON.stringify({ error: result.error }), {
           status: 401, headers: { "Content-Type": "application/json", ...corsHeaders },
         });
@@ -479,7 +479,7 @@ export const handler = async (req: Request): Promise<Response> => {
       webauthnCredentialRowId = result.credentialRowId;
     }
 
-    console.log(`Identity verified for ${user.email} via ${authMethod}`);
+    console.log(`Identity verified for ${user.id} via ${authMethod}`);
 
     // -----------------------------------------------------------------------
     // Ad-hoc requested approval: the caller must be the target of a pending
@@ -603,7 +603,7 @@ export const handler = async (req: Request): Promise<Response> => {
       });
     }
     if (!authz?.allowed) {
-      console.warn(`Approval denied for ${user.email} as role ${roleField} on permit ${permitId}`);
+      console.warn(`Approval denied for ${user.id} as role ${roleField} on permit ${permitId}`);
       return new Response(
         JSON.stringify({ error: authz?.blocked_by_adhoc
           ? `Awaiting requested approval from ${authz?.blocked_by_name ?? "another approver"}. You can decide your step once they respond.`

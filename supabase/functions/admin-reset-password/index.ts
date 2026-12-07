@@ -187,7 +187,7 @@ const handler = async (req: Request): Promise<Response> => {
         });
       }
 
-      console.log("Password reset email sent to:", targetProfile.email);
+      console.log("Password reset email sent");
 
       return new Response(
         JSON.stringify({ success: true, message: "Password reset email sent" }),

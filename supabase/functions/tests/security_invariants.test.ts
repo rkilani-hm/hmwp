@@ -79,7 +79,8 @@ async function seed(): Promise<Fixture> {
       email,
       password: PASSWORD,
       email_confirm: true,
-      user_metadata: { full_name: `${label} fixture`, admin_created: "true" },
+      app_metadata: { admin_created: "true" },
+      user_metadata: { full_name: `${label} fixture` },
     });
     if (error || !data.user) throw new Error(`createUser(${label}) failed: ${error?.message}`);
 

@@ -26,6 +26,10 @@ function escapeCell(value: unknown): string {
   } else {
     s = String(value);
   }
+  // Neutralise spreadsheet formulas (=, +, -, @, tab, CR) in user-supplied text.
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
   if (/[",\n\r]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }

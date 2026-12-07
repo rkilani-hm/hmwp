@@ -198,11 +198,11 @@ serve(async (req: Request): Promise<Response> => {
           sent++;
         } else {
           failed++;
-          console.error(`Reminder email to ${to} failed:`, resp.status, await resp.text());
+          console.error("Reminder email failed:", resp.status);
         }
       } catch (e) {
         failed++;
-        console.error(`Reminder email to ${to} threw:`, e);
+        console.error("Reminder email threw:", e instanceof Error ? e.message : "unknown error");
       }
       // Space out sends to stay under the email function's rate limit.
       await new Promise((r) => setTimeout(r, 300));

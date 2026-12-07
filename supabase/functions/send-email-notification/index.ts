@@ -1,4 +1,5 @@
 import { isServiceBearer } from '../_shared/notification-security.ts';
+import { escapeHtml } from "../_shared/html-escape.ts";
 import { z } from 'npm:zod@3';
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
@@ -150,7 +151,12 @@ async function sendEmail(accessToken: string, to: string[], subject: string, bod
 }
 
 // Generate email HTML template
-function generateEmailHtml(type: EmailRequest['notificationType'], permitNo: string, details: Record<string, string>): string {
+function generateEmailHtml(type: EmailRequest['notificationType'], rawPermitNo: string, rawDetails: Record<string, string>): string {
+  // Every caller-supplied value is escaped before it reaches the HTML template.
+  const permitNo = escapeHtml(rawPermitNo);
+  const details: Record<string, string> = Object.fromEntries(
+    Object.entries(rawDetails ?? {}).map(([k, v]) => [k, escapeHtml(v)]),
+  );
   // App URL for deep links in email CTAs.
   //
   // Resolution order:

@@ -77,11 +77,15 @@ export const handler = async (req: Request) => {
     }
 
     const messages: ChatMessage[] = [
-      { role: "system", content: body.system || SYSTEM_PROMPT },
-      ...body.messages.map((m: any) => ({
-        role: String(m.role).toLowerCase(),
-        content: String(m.content || ""),
-      })),
+      // The system prompt is server-owned; callers may only send user/assistant turns.
+      { role: "system", content: SYSTEM_PROMPT },
+      ...body.messages
+        .slice(-30)
+        .filter((m: any) => m && (m.role === "user" || m.role === "assistant"))
+        .map((m: any) => ({
+          role: m.role as "user" | "assistant",
+          content: String(m.content || "").slice(0, 8000),
+        })),
     ];
 
     const aiResponse = await fetch(AI_GATEWAY_URL, {
@@ -91,10 +95,10 @@ export const handler = async (req: Request) => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: body.model || MODEL,
+        model: MODEL,
         messages,
         temperature: typeof body.temperature === "number" ? body.temperature : 0.7,
-        max_tokens: typeof body.max_tokens === "number" ? body.max_tokens : 2048,
+        max_tokens: 2048,
       }),
     });
 

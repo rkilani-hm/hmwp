@@ -94,7 +94,7 @@ const serve_handler = async (req: Request): Promise<Response> => {
       });
     }
 
-    console.log("Authenticated user:", user.id, user.email);
+    console.log("Authenticated user:", user.id);
 
     // Check rate limit for PDF generation
     const rateLimitResult = checkPdfRateLimit(user.id);

@@ -127,7 +127,7 @@ serve(async (req) => {
       return errorResponse("Failed to save credential", 500);
     }
 
-    console.log(`WebAuthn credential registered for user ${user.email}: ${credRow.id}`);
+    console.log(`WebAuthn credential registered for user ${user.id}: ${credRow.id}`);
     return jsonResponse({ verified: true, credentialId: credRow.id });
   } catch (err) {
     console.error("register-finish error:", err);

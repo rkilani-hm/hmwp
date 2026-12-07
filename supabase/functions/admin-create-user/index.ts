@@ -169,13 +169,15 @@ serve(async (req) => {
       );
     }
     
-    console.log("Creating user:", email, "with roles:", roles);
+    console.log("Creating user with roles:", roles);
 
     // Create the user using admin API
     const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
       email,
       password,
       email_confirm: true, // Auto-confirm email
+      // app_metadata is server-only; handle_new_user trusts only this flag.
+      app_metadata: { admin_created: 'true' },
       user_metadata: {
         full_name: fullName,
         // Signals to the handle_new_user() trigger that this user was

@@ -113,9 +113,9 @@ serve(async (req) => {
 
         if (!insertError) {
           createdCount++;
-          console.log(`Created profile for user: ${authUser.email}`);
+          console.log(`Created profile for user: ${authUser.id}`);
         } else {
-          console.error(`Error creating profile for ${authUser.email}:`, insertError);
+          console.error(`Error creating profile for ${authUser.id}:`, insertError);
         }
       }
     }

@@ -13,6 +13,7 @@
 // approver notification — so it looked like nothing happened.
 // =============================================================================
 
+import { escapeHtml } from "../_shared/html-escape.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
@@ -70,6 +71,7 @@ serve(async (req) => {
     if (!permit) return json({ error: "Permit not found" }, 404);
 
     const requesterName = amendment.requested_by_name || "A user";
+    const requesterNameHtml = escapeHtml(requesterName);
     const change = amendment.amendment_type === "extend"
       ? `extend schedule to ${amendment.new_date_to ?? "—"} ${(amendment.new_time_to ?? "").slice(0, 5)}`.trim()
       : `add ${amendment.added_id_count ?? "additional"} worker ID(s)`;
@@ -122,12 +124,12 @@ serve(async (req) => {
             <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:12px;overflow:hidden;">
               <tr><td style="background:${BRAND_RED};padding:18px 28px;color:#fff;font-size:18px;font-weight:600;">Permit Amendment — Approval Needed</td></tr>
               <tr><td style="padding:24px 28px;font-size:14px;line-height:1.6;">
-                <p style="margin:0 0 12px;"><strong>${requesterName}</strong> requested an amendment on an approved permit:</p>
+                <p style="margin:0 0 12px;"><strong>${requesterNameHtml}</strong> requested an amendment on an approved permit:</p>
                 <table cellpadding="0" cellspacing="0" style="width:100%;font-size:14px;border-collapse:collapse;">
-                  <tr><td style="padding:6px 0;color:#6B7280;width:130px;">Permit</td><td style="padding:6px 0;font-weight:600;">${permit.permit_no}</td></tr>
-                  <tr><td style="padding:6px 0;color:#6B7280;">Requested by</td><td style="padding:6px 0;">${requesterName}</td></tr>
-                  <tr><td style="padding:6px 0;color:#6B7280;">Change</td><td style="padding:6px 0;">${change}</td></tr>
-                  ${amendment.reason ? `<tr><td style="padding:6px 0;color:#6B7280;">Reason</td><td style="padding:6px 0;">${amendment.reason}</td></tr>` : ""}
+                  <tr><td style="padding:6px 0;color:#6B7280;width:130px;">Permit</td><td style="padding:6px 0;font-weight:600;">${escapeHtml(permit.permit_no)}</td></tr>
+                  <tr><td style="padding:6px 0;color:#6B7280;">Requested by</td><td style="padding:6px 0;">${requesterNameHtml}</td></tr>
+                  <tr><td style="padding:6px 0;color:#6B7280;">Change</td><td style="padding:6px 0;">${escapeHtml(change)}</td></tr>
+                  ${amendment.reason ? `<tr><td style="padding:6px 0;color:#6B7280;">Reason</td><td style="padding:6px 0;">${escapeHtml(amendment.reason)}</td></tr>` : ""}
                 </table>
                 <div style="text-align:center;margin:24px 0 4px;">
                   <a href="${link}" style="display:inline-block;background:${BRAND_RED};color:#fff;text-decoration:none;padding:11px 26px;border-radius:8px;font-weight:600;">Review amendment</a>

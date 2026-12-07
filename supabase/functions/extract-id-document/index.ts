@@ -37,6 +37,7 @@
 // gracefully skip extraction without breaking the upload flow.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { authenticate, AccessError } from "../_shared/notification-security.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -155,7 +156,7 @@ function parseExtractionResponse(content: string): ExtractedFields | null {
       nationality: null,
     };
   } catch (err) {
-    console.error("Failed to parse extraction JSON:", err, "raw:", content);
+    console.error("Failed to parse extraction JSON:", err instanceof Error ? err.message : "parse error");
     return null;
   }
 }
@@ -166,6 +167,14 @@ serve(async (req) => {
   }
 
   try {
+    try {
+      await authenticate(req);
+    } catch (authErr) {
+      const status = authErr instanceof AccessError ? authErr.status : 401;
+      return new Response(JSON.stringify({ success: false, error: "unauthorized" }), {
+        status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
       || req.headers.get("cf-connecting-ip") || "unknown";
     if (rateLimited(ip)) {
@@ -263,13 +272,10 @@ serve(async (req) => {
 
     // Always log the raw model response — invaluable when debugging
     // OCR failures. Truncate to keep the log readable.
-    console.log(
-      `[extract-id-document] Model ${MODEL} returned:`,
-      typeof content === "string" ? content.slice(0, 600) : "<no content>",
-    );
+    console.log(`[extract-id-document] Model ${MODEL} returned ${typeof content === "string" ? content.length : 0} chars`);
 
     if (!content) {
-      console.error("AI response had no content:", JSON.stringify(aiJson).slice(0, 800));
+      console.error("AI response had no content");
       return new Response(
         JSON.stringify({ success: false, error: "ai_empty_response" }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
@@ -283,7 +289,6 @@ serve(async (req) => {
           success: false,
           error: "ai_parse_failed",
           message: "Could not parse the AI response as JSON",
-          raw: content.slice(0, 500),
         }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
@@ -292,11 +297,7 @@ serve(async (req) => {
     // Log the extracted fields for observability (no PII concern in
     // this context — admins already see this data when reviewing
     // permits, and the logs are admin-only).
-    console.log(
-      `[extract-id-document] Extracted: name=${extracted.name}, ` +
-      `expiry=${extracted.expiry_date}, ` +
-      `is_kuwaiti=${extracted.is_kuwaiti_id_or_license}`,
-    );
+    console.log(`[extract-id-document] Extracted fields: name=${extracted.name ? "present" : "missing"}, expiry=${extracted.expiry_date ? "present" : "missing"}`);
 
     return new Response(
       JSON.stringify({ success: true, extracted }),
