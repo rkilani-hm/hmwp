@@ -48,9 +48,29 @@ Responses: `200` JSON; `400` bad body; `401` bad signature/IP; `409` conflict;
   `useCreatePermit` (number → first required workflow step → contractor upsert →
   insert → activity log → approver notification).
 - **status** — current state + ordered `steps[]` for up to 200 permit ids; includes
-  `replaced_by_*` when a rework version exists.
+  `replaced_by_*` when a rework version exists, and `attachment_count` per permit.
 - **export** — keyset-paginated full history for Hub Customer 360 (cursor = base64
-  `updated_at|id`, ordered by `updated_at, id`). No attachments, no Civil-ID data.
+  `updated_at|id`, ordered by `updated_at, id`); includes `attachment_count` per
+  permit. No attachment bytes, no Civil-ID data.
+- **add_attachment** — relay a tenant file uploaded in the Customer Portal into a
+  permit's Attachments tab. Idempotent on `portal_file_id` (unique). The permit
+  must exist and have `source = 'customer_portal'` (else `409`). Same limits as
+  the in-app uploader — ≤ 10 MB, non-empty, extensions
+  jpg/jpeg/png/gif/webp/heic/heif/bmp/tiff/tif/pdf/doc/docx/xls/xlsx/txt (else
+  `422`). Uploads to the `permit-attachments` bucket at
+  `customer-portal/<permit_id>/<portal_file_id>.<ext>`, inserts a
+  `permit_attachments` row (`uploaded_by` = the permit's requester), appends the
+  path to the legacy `work_permits.attachments[]`, and writes an
+  "Attachment added" activity log. For `document_type` `civil_id` /
+  `driving_license` it invokes `extract-id-document` (best-effort) to populate the
+  extracted fields; `other` is stored with `extraction_status = 'skipped'`.
+  Request: `{ permit_id, portal_file_id, file_name, mime_type, file_size,
+  document_type, content_base64 }`. Response:
+  `{ attachment_id, file_path, existing }`.
+
+  > `attachment_count` is the larger of the `permit_attachments` row count and the
+  > legacy `work_permits.attachments[]` length — new permits write both (equal);
+  > legacy permits predate the table and have only the array.
 
 ## ⚠️ Data-model assumptions (review before go-live)
 
