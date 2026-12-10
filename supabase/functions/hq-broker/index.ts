@@ -6,7 +6,7 @@
 // enforced by (a) a fixed egress-IP allowlist and (b) an HMAC-SHA256 request
 // signature over timestamp + nonce + raw body.
 //
-// Actions: reference | account | create_permit | status | export.
+// Actions: reference | account | create_permit | status | export | add_attachment.
 // See docs contract "HM WorkPermits: the hq-broker function (contract v1)".
 //
 // SECRETS required (set as Supabase function secrets):
@@ -43,6 +43,28 @@ const HQ_ALLOWED_IPS = (Deno.env.get('HQ_ALLOWED_IPS') ?? '')
 
 const MAX_SKEW_SECONDS = 300;
 const NONCE_TTL_MS = 10 * 60 * 1000;
+
+// Attachment limits — mirrored from the in-app uploader
+// (src/hooks/useFileUpload.ts). Keep in sync if that validator changes.
+const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024; // 10 MB (decoded)
+const ATTACHMENT_ALLOWED_TYPES: Record<string, string[]> = {
+  jpg: ['image/jpeg'],
+  jpeg: ['image/jpeg'],
+  png: ['image/png'],
+  gif: ['image/gif'],
+  webp: ['image/webp'],
+  heic: ['image/heic', 'image/heif', ''],
+  heif: ['image/heif', 'image/heic', ''],
+  bmp: ['image/bmp', 'image/x-ms-bmp'],
+  tiff: ['image/tiff'],
+  tif: ['image/tiff'],
+  pdf: ['application/pdf'],
+  doc: ['application/msword'],
+  docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  xls: ['application/vnd.ms-excel'],
+  xlsx: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  txt: ['text/plain'],
+};
 
 // Authoritative bilingual purpose labels, mirrored from the tenant-facing
 // wizard (src/components/forms/PurposeSelection.tsx). The DB stores no Arabic
@@ -303,6 +325,46 @@ async function loadRolesByWorkType(
     }),
   );
   return map;
+}
+
+// Decode a base64 string (optionally a data: URL) to raw bytes. Throws on
+// malformed input so the caller can return a 422.
+function decodeBase64(input: string): Uint8Array {
+  const comma = input.indexOf(',');
+  const b64 = input.startsWith('data:') && comma >= 0 ? input.slice(comma + 1) : input;
+  const bin = atob(b64); // throws DOMException on invalid base64
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+// Count permit_attachments rows per permit for a set of ids (shared by
+// status/export). Rows in this categorized table are the forward source of
+// truth; callers reconcile with the legacy work_permits.attachments[] length.
+async function loadAttachmentCounts(
+  admin: Admin,
+  permitIds: string[],
+): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+  if (permitIds.length === 0) return map;
+  const { data } = await admin
+    .from('permit_attachments')
+    .select('permit_id')
+    .in('permit_id', permitIds);
+  for (const r of (data ?? []) as { permit_id: string }[]) {
+    map.set(r.permit_id, (map.get(r.permit_id) ?? 0) + 1);
+  }
+  return map;
+}
+
+// attachment_count for a permit = the larger of its categorized-table row count
+// and its legacy work_permits.attachments[] length. New permits write BOTH (so
+// the two match); legacy permits predate the table and have only the array —
+// taking the max covers both without under- or double-counting.
+function attachmentCount(permit: Record<string, unknown>, tableCount: number): number {
+  const arr = permit.attachments;
+  const arrLen = Array.isArray(arr) ? arr.length : 0;
+  return Math.max(tableCount, arrLen);
 }
 
 // ─────────────────────────────── actions ────────────────────────────────
@@ -652,7 +714,7 @@ const statusSchema = z
 const STEP_COLUMNS =
   'id, permit_no, status, pdf_url, updated_at, work_type_id, parent_permit_id, rework_version, rework_comments, ' +
   'created_at, work_date_from, work_date_to, unit, floor, building_zone, requester_email, requester_name, ' +
-  'contractor_name, category_details, source, ' +
+  'contractor_name, category_details, source, attachments, ' +
   'helpdesk_status, helpdesk_date, helpdesk_approver_name, helpdesk_comments, ' +
   'pm_status, pm_date, pm_approver_name, pm_comments, ' +
   'pd_status, pd_date, pd_approver_name, pd_comments, ' +
@@ -678,6 +740,10 @@ async function actionStatus(admin: Admin, body: z.infer<typeof statusSchema>): P
     admin,
     list.map((x: Record<string, unknown>) => x.work_type_id as string | null),
   );
+  const attachmentCounts = await loadAttachmentCounts(
+    admin,
+    list.map((x: Record<string, unknown>) => x.id as string),
+  );
 
   // Newest replacement (child with parent_permit_id = this permit).
   const { data: children } = await admin
@@ -702,6 +768,7 @@ async function actionStatus(admin: Admin, body: z.infer<typeof statusSchema>): P
       status: permit.status,
       pdf_ready: !!permit.pdf_url,
       updated_at: permit.updated_at,
+      attachment_count: attachmentCount(permit, attachmentCounts.get(permit.id as string) ?? 0),
       steps: buildSteps(permit, roles),
     };
     if (rep) {
@@ -764,6 +831,10 @@ async function actionExport(admin: Admin, body: z.infer<typeof exportSchema>): P
     admin,
     list.map((x: Record<string, unknown>) => x.work_type_id as string | null),
   );
+  const attachmentCounts = await loadAttachmentCounts(
+    admin,
+    list.map((x: Record<string, unknown>) => x.id as string),
+  );
 
   const out = list.map((permit: Record<string, unknown>) => {
     const cd = (permit.category_details as Record<string, unknown> | null) ?? null;
@@ -790,6 +861,7 @@ async function actionExport(admin: Admin, body: z.infer<typeof exportSchema>): P
       portal_request_id: (cd?.portal_request_id as string | null) ?? null,
       parent_permit_id: permit.parent_permit_id ?? null,
       pdf_ready: !!permit.pdf_url,
+      attachment_count: attachmentCount(permit, attachmentCounts.get(permit.id as string) ?? 0),
       steps: buildSteps(permit, roles),
     };
   });
@@ -801,6 +873,182 @@ async function actionExport(admin: Admin, body: z.infer<typeof exportSchema>): P
   }
 
   return json({ permits: out, next_cursor });
+}
+
+const addAttachmentSchema = z
+  .object({
+    action: z.literal('add_attachment'),
+    contract_version: z.string().optional(),
+    permit_id: z.string().uuid(),
+    portal_file_id: z.string().uuid(),
+    file_name: z.string().min(1),
+    mime_type: z.string().optional(),
+    file_size: z.number().int().nonnegative().optional(),
+    document_type: z.enum(['civil_id', 'driving_license', 'other']),
+    content_base64: z.string().min(1),
+  })
+  .strict();
+
+async function actionAddAttachment(
+  admin: Admin,
+  body: z.infer<typeof addAttachmentSchema>,
+): Promise<Response> {
+  // 1. Idempotency on portal_file_id — a retried relay returns the existing row.
+  const { data: existing } = await admin
+    .from('permit_attachments')
+    .select('id, file_path')
+    .eq('portal_file_id', body.portal_file_id)
+    .maybeSingle();
+  if (existing) {
+    return json({ attachment_id: existing.id, file_path: existing.file_path, existing: true });
+  }
+
+  // 2. Permit must exist AND be a customer-portal permit.
+  const { data: permit } = await admin
+    .from('work_permits')
+    .select('id, requester_id, source, attachments')
+    .eq('id', body.permit_id)
+    .maybeSingle();
+  if (!permit || permit.source !== 'customer_portal') {
+    return fail('permit_not_portal', 'Permit not found or not a customer-portal permit', 409);
+  }
+
+  // 3. Validate the extension (same allow-list as the in-app uploader).
+  const ext = body.file_name.split('.').pop()?.toLowerCase() ?? '';
+  const allowedMimes = ATTACHMENT_ALLOWED_TYPES[ext];
+  if (!ext || !allowedMimes) {
+    return fail('invalid_file', `File type ".${ext}" is not allowed`, 422);
+  }
+
+  // 4. Decode and validate the actual byte size (authoritative, not file_size).
+  let bytes: Uint8Array;
+  try {
+    bytes = decodeBase64(body.content_base64);
+  } catch {
+    return fail('invalid_file', 'content_base64 is not valid base64', 422);
+  }
+  if (bytes.length === 0) return fail('invalid_file', 'File is empty', 422);
+  if (bytes.length > ATTACHMENT_MAX_BYTES) {
+    return fail('invalid_file', 'File exceeds maximum size of 10MB', 422);
+  }
+
+  // 4b. Sanity-check the declared mime against the extension. Mirror the in-app
+  //     validator: warn only (browsers/HQ often omit or mislabel it), don't reject.
+  if (body.mime_type && body.mime_type !== '' && !allowedMimes.includes(body.mime_type)) {
+    console.warn(
+      `add_attachment mime mismatch for ${body.file_name}: .${ext} expected ` +
+        `${allowedMimes.filter(Boolean).join(' or ')}, got ${body.mime_type}`,
+    );
+  }
+
+  const contentType =
+    (body.mime_type && body.mime_type !== '' ? body.mime_type : null) ??
+    allowedMimes.find((m) => m) ??
+    'application/octet-stream';
+  const filePath = `customer-portal/${body.permit_id}/${body.portal_file_id}.${ext}`;
+
+  // 5. Upload to storage. Path is deterministic from portal_file_id, so upsert
+  //    makes a retried relay safe (it overwrites identical bytes).
+  const { error: upErr } = await admin.storage
+    .from('permit-attachments')
+    .upload(filePath, bytes, { contentType, upsert: true });
+  if (upErr) {
+    console.error('attachment upload failed:', upErr.message);
+    return fail('upload_failed', upErr.message, 500);
+  }
+
+  // 6. Insert the categorized attachment row. 'other' is never extracted.
+  const initialStatus = body.document_type === 'other' ? 'skipped' : 'pending';
+  const { data: inserted, error: insErr } = await admin
+    .from('permit_attachments')
+    .insert({
+      permit_id: body.permit_id,
+      file_path: filePath,
+      file_name: body.file_name,
+      file_size: bytes.length,
+      mime_type: contentType,
+      document_type: body.document_type,
+      uploaded_by: permit.requester_id,
+      portal_file_id: body.portal_file_id,
+      extraction_status: initialStatus,
+    })
+    .select('id, file_path')
+    .single();
+
+  if (insErr || !inserted) {
+    // Concurrent relay of the same portal_file_id loses the unique-index race:
+    // re-read and return the winner instead of failing.
+    const { data: dup } = await admin
+      .from('permit_attachments')
+      .select('id, file_path')
+      .eq('portal_file_id', body.portal_file_id)
+      .maybeSingle();
+    if (dup) return json({ attachment_id: dup.id, file_path: dup.file_path, existing: true });
+    console.error('permit_attachments insert failed:', insErr?.message);
+    return fail('insert_failed', insErr?.message ?? 'Failed to insert attachment', 500);
+  }
+
+  // 7. Append the path to the legacy work_permits.attachments[] (append, don't
+  //    overwrite) so array-based reads see it too.
+  const currentPaths = Array.isArray(permit.attachments) ? (permit.attachments as string[]) : [];
+  if (!currentPaths.includes(filePath)) {
+    await admin
+      .from('work_permits')
+      .update({ attachments: [...currentPaths, filePath] })
+      .eq('id', body.permit_id);
+  }
+
+  // 8. Activity log — performed by the portal (mirrors create_permit).
+  await admin.from('activity_logs').insert({
+    permit_id: body.permit_id,
+    action: 'Attachment added',
+    performed_by: 'Customer portal',
+    details: `Attachment "${body.file_name}" (${body.document_type}) added via Customer Portal`,
+  });
+
+  // 9. AI extraction for ID documents — mirror DocumentsStep's invoke + payload.
+  //    Best-effort: the attachment is already stored and linked; extraction only
+  //    enriches the row and never blocks the response.
+  if (body.document_type === 'civil_id' || body.document_type === 'driving_license') {
+    try {
+      const { data: result, error: exErr } = await admin.functions.invoke('extract-id-document', {
+        body: {
+          imageBase64: body.content_base64,
+          mimeType: contentType,
+          documentType: body.document_type,
+        },
+      });
+      if (!exErr && result?.success && result.extracted) {
+        const ex = result.extracted;
+        await admin
+          .from('permit_attachments')
+          .update({
+            extraction_status: 'success',
+            extracted_name: ex.name ?? null,
+            extracted_id_number: ex.id_number ?? null,
+            extracted_expiry_date: ex.expiry_date ?? null,
+            extracted_issue_date: ex.issue_date ?? null,
+            extracted_nationality: ex.nationality ?? null,
+            extracted_at: new Date().toISOString(),
+          })
+          .eq('id', inserted.id);
+      } else {
+        const reason = exErr?.message ?? result?.error ?? 'extraction_failed';
+        await admin
+          .from('permit_attachments')
+          .update({ extraction_status: 'failed', extraction_error: String(reason) })
+          .eq('id', inserted.id);
+      }
+    } catch (e) {
+      console.error('extract-id-document invoke failed (non-fatal):', e);
+      await admin
+        .from('permit_attachments')
+        .update({ extraction_status: 'failed', extraction_error: 'invoke_failed' })
+        .eq('id', inserted.id);
+    }
+  }
+
+  return json({ attachment_id: inserted.id, file_path: inserted.file_path, existing: false });
 }
 
 // ─────────────────────────────── entry ──────────────────────────────────
@@ -856,6 +1104,11 @@ export const handler = async (req: Request): Promise<Response> => {
         const b = exportSchema.safeParse(obj);
         if (!b.success) return fail('bad_body', 'Invalid export request', 400);
         return await actionExport(admin, b.data);
+      }
+      case 'add_attachment': {
+        const b = addAttachmentSchema.safeParse(obj);
+        if (!b.success) return fail('bad_body', JSON.stringify(b.error.flatten()), 400);
+        return await actionAddAttachment(admin, b.data);
       }
       default:
         return fail('bad_body', 'Unknown action', 400);
