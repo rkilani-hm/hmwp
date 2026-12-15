@@ -21,7 +21,7 @@ import {
 } from '@/hooks/useDeleteWorkPermit';
 import { AdminDeleteDialog } from '@/components/AdminDeleteDialog';
 import { PermitStatus, statusLabels } from '@/types/workPermit';
-import { Search, Filter, Plus, LayoutGrid, List, Loader2, Archive, Trash2, RotateCcw, Download } from 'lucide-react';
+import { Search, Filter, Plus, LayoutGrid, List, Loader2, Archive, Trash2, RotateCcw, Download, X } from 'lucide-react';
 import { exportRowsToCsv } from '@/utils/csvExport';
 import { format } from 'date-fns';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -34,6 +34,19 @@ interface PermitsListProps {
   currentRole: string;
 }
 
+// request_category (the "purpose" chosen in the request wizard) -> display label.
+// Mirrors the purpose cards in PurposeSelection; 'work_permit'/'other' are legacy.
+const PURPOSE_LABELS: Record<string, string> = {
+  gate_pass: 'Material Gate Pass',
+  maintenance: 'Maintenance & Repairs',
+  unit_modification: 'Unit Modifications',
+  tenant_fitout: 'New Tenant Fit-out',
+  photoshoot: 'Photo Shoot',
+  work_permit: 'Work Permit',
+  other: 'Other',
+};
+const purposeLabel = (c?: string | null) => (c ? PURPOSE_LABELS[c] ?? c : 'Unspecified');
+
 export default function PermitsList({ currentRole }: PermitsListProps) {
   const navigate = useNavigate();
   const { roles } = useAuth();
@@ -41,6 +54,13 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<PermitStatus | 'all' | 'pending'>('all');
+  const [companyFilter, setCompanyFilter] = useState<string>('all');
+  const [unitFilter, setUnitFilter] = useState<string>('all');
+  const [workTypeFilter, setWorkTypeFilter] = useState<string>('all');
+  const [purposeFilter, setPurposeFilter] = useState<string>('all');
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'internal' | 'external'>('all');
+  const [dateFrom, setDateFrom] = useState<string>('');
+  const [dateTo, setDateTo] = useState<string>('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
@@ -76,6 +96,26 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
     return { activePermits: active, archivedPermits: archived };
   }, [permits]);
 
+  // Dropdown options derived from the loaded permits so we only ever offer
+  // values that actually appear (sorted). Covers active + archived.
+  const { companyOptions, unitOptions, workTypeOptions, purposeOptions } = useMemo(() => {
+    const all = permits ?? [];
+    const uniq = (vals: (string | null | undefined)[]) =>
+      Array.from(new Set(vals.filter((v): v is string => !!v && v.trim() !== ''))).sort((a, b) =>
+        a.localeCompare(b),
+      );
+    return {
+      companyOptions: uniq(all.map((p) => p.contractor_name)),
+      unitOptions: uniq(all.map((p) => p.unit)),
+      workTypeOptions: uniq(all.map((p) => p.work_types?.name)),
+      // request_category isn't on the WorkPermit interface yet; read it via a
+      // narrow structural cast rather than `any` to avoid growing lint debt.
+      purposeOptions: uniq(
+        all.map((p) => (p as { request_category?: string | null }).request_category),
+      ),
+    };
+  }, [permits]);
+
   const filterPermits = (list: any[]) => {
     return list.filter((permit) => {
       const matchesSearch =
@@ -94,15 +134,77 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
         matchesStatus = permit.status === statusFilter;
       }
 
-      return matchesSearch && matchesStatus;
+      const matchesCompany = companyFilter === 'all' || permit.contractor_name === companyFilter;
+      const matchesUnit = unitFilter === 'all' || permit.unit === unitFilter;
+      const matchesWorkType =
+        workTypeFilter === 'all' || (permit.work_types?.name ?? '') === workTypeFilter;
+      const matchesPurpose =
+        purposeFilter === 'all' || (permit.request_category ?? '') === purposeFilter;
+      const matchesScope =
+        scopeFilter === 'all' ||
+        (scopeFilter === 'internal' ? permit.is_internal === true : permit.is_internal !== true);
+
+      // Date range = overlap between the permit's work window and [dateFrom, dateTo].
+      // Dates are stored as 'YYYY-MM-DD' strings, so lexical comparison is correct.
+      let matchesDate = true;
+      if (dateFrom) {
+        const end = permit.work_date_to || permit.work_date_from;
+        if (!end || end < dateFrom) matchesDate = false;
+      }
+      if (matchesDate && dateTo) {
+        const start = permit.work_date_from || permit.work_date_to;
+        if (!start || start > dateTo) matchesDate = false;
+      }
+
+      return (
+        matchesSearch &&
+        matchesStatus &&
+        matchesCompany &&
+        matchesUnit &&
+        matchesWorkType &&
+        matchesPurpose &&
+        matchesScope &&
+        matchesDate
+      );
     });
   };
 
   const filteredActive = filterPermits(activePermits);
   const filteredArchived = filterPermits(archivedPermits);
   const { data: serverCounts } = usePermitListCounts(searchQuery, statusFilter);
-  const activeTotal = serverCounts?.active ?? filteredActive.length;
-  const archivedTotal = serverCounts?.archived ?? filteredArchived.length;
+
+  // The server count only knows search + status. When any client-only filter
+  // (company/unit/work type/purpose/scope/date) is active, the server total no
+  // longer matches what's rendered, so fall back to the client-filtered length.
+  const extraFiltersActive =
+    companyFilter !== 'all' ||
+    unitFilter !== 'all' ||
+    workTypeFilter !== 'all' ||
+    purposeFilter !== 'all' ||
+    scopeFilter !== 'all' ||
+    !!dateFrom ||
+    !!dateTo;
+  const anyFilterActive = extraFiltersActive || !!searchQuery || statusFilter !== 'all';
+  const activeTotal = extraFiltersActive
+    ? filteredActive.length
+    : serverCounts?.active ?? filteredActive.length;
+  const archivedTotal = extraFiltersActive
+    ? filteredArchived.length
+    : serverCounts?.archived ?? filteredArchived.length;
+
+  const clearFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('all');
+    setCompanyFilter('all');
+    setUnitFilter('all');
+    setWorkTypeFilter('all');
+    setPurposeFilter('all');
+    setScopeFilter('all');
+    setDateFrom('');
+    setDateTo('');
+    searchParams.delete('status');
+    setSearchParams(searchParams);
+  };
 
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => {
@@ -406,6 +508,110 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
           >
             <List className="w-4 h-4" />
           </Button>
+        </div>
+      </div>
+
+      {/* Advanced filters: company, unit, work type, purpose, internal/external, date range */}
+      <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <Select value={companyFilter} onValueChange={setCompanyFilter}>
+            <SelectTrigger className="w-full sm:w-48">
+              <SelectValue placeholder="Company" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Companies</SelectItem>
+              {companyOptions.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {c}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select value={unitFilter} onValueChange={setUnitFilter}>
+            <SelectTrigger className="w-full sm:w-40">
+              <SelectValue placeholder="Unit" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Units</SelectItem>
+              {unitOptions.map((u) => (
+                <SelectItem key={u} value={u}>
+                  {u}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select value={workTypeFilter} onValueChange={setWorkTypeFilter}>
+            <SelectTrigger className="w-full sm:w-48">
+              <SelectValue placeholder="Work Type" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Work Types</SelectItem>
+              {workTypeOptions.map((w) => (
+                <SelectItem key={w} value={w}>
+                  {w}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {purposeOptions.length > 0 && (
+            <Select value={purposeFilter} onValueChange={setPurposeFilter}>
+              <SelectTrigger className="w-full sm:w-48">
+                <SelectValue placeholder="Purpose" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Purposes</SelectItem>
+                {purposeOptions.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {purposeLabel(p)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
+          <Select
+            value={scopeFilter}
+            onValueChange={(v) => setScopeFilter(v as 'all' | 'internal' | 'external')}
+          >
+            <SelectTrigger className="w-full sm:w-44">
+              <SelectValue placeholder="Internal / External" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Internal &amp; External</SelectItem>
+              <SelectItem value="external">External (Tenant)</SelectItem>
+              <SelectItem value="internal">Internal (Al Hamra)</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <div className="flex items-center gap-2">
+            <Input
+              type="date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="w-full sm:w-40"
+              aria-label="Work date from"
+            />
+            <span className="text-sm text-muted-foreground">to</span>
+            <Input
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="w-full sm:w-40"
+              aria-label="Work date to"
+            />
+          </div>
+
+          {anyFilterActive && (
+            <Button variant="ghost" size="sm" onClick={clearFilters} className="ml-auto">
+              <X className="w-4 h-4 mr-1.5" />
+              Clear filters
+            </Button>
+          )}
         </div>
       </div>
 
