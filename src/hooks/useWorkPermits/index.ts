@@ -15,6 +15,7 @@ export type { WorkPermit, WorkType } from './_shared';
 // Read/query hooks (+ ProcessedWorkPermit type)
 export {
   useWorkPermits,
+  useWorkPermitsPage,
   useWorkPermit,
   useWorkTypes,
   usePendingPermitsForApprover,
@@ -22,7 +23,10 @@ export {
   useProcessedPermitsForApprover,
   usePermitStats,
 } from './queries';
-export type { ProcessedWorkPermit } from './queries';
+export type { ProcessedWorkPermit, PermitPage, PermitListFilters } from './queries';
+
+// Shared list-filter helpers (server-side filtering + CSV export)
+export { applyPermitFilters, fetchAllMatchingPermits, DEFAULT_PERMIT_FILTERS } from './listQuery';
 
 // Creation / resubmission mutation hooks
 export { useCreatePermit, useUpdateAndResubmitPermit } from './create';

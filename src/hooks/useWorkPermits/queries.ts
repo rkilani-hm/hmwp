@@ -1,8 +1,11 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEffect } from 'react';
 import type { WorkPermit, WorkType } from './_shared';
+import { applyPermitFilters, type PermitListFilters } from './listQuery';
+
+export type { PermitListFilters } from './listQuery';
 
 export function useWorkPermits() {
   const { user, isApprover } = useAuth();
@@ -56,6 +59,82 @@ export function useWorkPermits() {
       return data as WorkPermit[];
     },
     enabled: !!user,
+  });
+}
+
+export interface PermitPage {
+  rows: WorkPermit[];
+  count: number;
+}
+
+/**
+ * Server-side filtered + paginated permits for the All Permits list. Unlike
+ * useWorkPermits (which loads the whole table, capped at 1000 rows by
+ * PostgREST), this applies every filter server-side and returns only the
+ * requested page plus the exact total count, so the list is correct across the
+ * full dataset. RLS still scopes what each user can see.
+ */
+export function useWorkPermitsPage(
+  filters: PermitListFilters,
+  archived: boolean,
+  page: number,
+  pageSize: number,
+) {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+
+  // Refetch the current page when any permit changes.
+  useEffect(() => {
+    const channel = supabase
+      .channel('work-permits-page-changes')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'work_permits' },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ['work-permits'] });
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [queryClient]);
+
+  return useQuery({
+    queryKey: ['work-permits', 'page', { filters, archived, page, pageSize }],
+    enabled: !!user,
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<PermitPage> => {
+      const from = (page - 1) * pageSize;
+      const to = from + pageSize - 1;
+      const base = supabase
+        .from('work_permits')
+        .select(
+          `
+          *,
+          work_types (
+            id,
+            name,
+            requires_pm,
+            requires_pd,
+            requires_bdcr,
+            requires_mpr,
+            requires_it,
+            requires_fitout,
+            requires_ecovert_supervisor,
+            requires_pmd_coordinator
+          )
+        `,
+          { count: 'exact' },
+        );
+      const q = applyPermitFilters(base, filters, archived)
+        .order('created_at', { ascending: false })
+        .range(from, to);
+      const { data, count, error } = await q;
+      if (error) throw error;
+      return { rows: (data ?? []) as WorkPermit[], count: count ?? 0 };
+    },
   });
 }
 

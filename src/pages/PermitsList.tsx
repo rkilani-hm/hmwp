@@ -10,8 +10,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useWorkPermits } from '@/hooks/useWorkPermits';
+import {
+  useWorkPermitsPage,
+  useWorkTypes,
+  fetchAllMatchingPermits,
+  type PermitListFilters,
+} from '@/hooks/useWorkPermits';
 import { usePermitListCounts } from '@/hooks/usePermitListCounts';
+import { useDebounce } from '@/hooks/useDebounce';
 import {
   useArchiveWorkPermit,
   useRestoreWorkPermit,
@@ -21,12 +27,13 @@ import {
 } from '@/hooks/useDeleteWorkPermit';
 import { AdminDeleteDialog } from '@/components/AdminDeleteDialog';
 import { PermitStatus, statusLabels } from '@/types/workPermit';
-import { Search, Filter, Plus, LayoutGrid, List, Loader2, Archive, Trash2, RotateCcw, Download, X } from 'lucide-react';
+import { Search, Filter, Plus, LayoutGrid, List, Loader2, Archive, Download, X } from 'lucide-react';
 import { exportRowsToCsv } from '@/utils/csvExport';
 import { format } from 'date-fns';
+import { toast } from 'sonner';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 
@@ -45,36 +52,73 @@ const PURPOSE_LABELS: Record<string, string> = {
   work_permit: 'Work Permit',
   other: 'Other',
 };
-const purposeLabel = (c?: string | null) => (c ? PURPOSE_LABELS[c] ?? c : 'Unspecified');
+const PURPOSE_ORDER = [
+  'gate_pass',
+  'maintenance',
+  'unit_modification',
+  'tenant_fitout',
+  'photoshoot',
+  'work_permit',
+  'other',
+];
+
+const PAGE_SIZE = 24;
+const EXPORT_CAP = 5000;
+
+const CSV_COLUMNS = [
+  { header: 'Permit No', accessor: 'permit_no' },
+  { header: 'Status', accessor: 'status' },
+  { header: 'Contractor', accessor: 'contractor_name' },
+  { header: 'Requester', accessor: (p: any) => p.requester_name || '' },
+  { header: 'Work Type', accessor: (p: any) => p.work_types?.name || '' },
+  { header: 'Location', accessor: 'work_location' },
+  { header: 'Unit', accessor: 'unit' },
+  { header: 'Floor', accessor: 'floor' },
+  { header: 'Date From', accessor: 'work_date_from' },
+  { header: 'Date To', accessor: 'work_date_to' },
+  { header: 'Description', accessor: 'work_description' },
+  { header: 'Created', accessor: 'created_at' },
+];
 
 export default function PermitsList({ currentRole }: PermitsListProps) {
   const navigate = useNavigate();
   const { roles } = useAuth();
   const isAdmin = roles.includes('admin');
   const [searchParams, setSearchParams] = useSearchParams();
-  const [searchQuery, setSearchQuery] = useState('');
+
+  // Raw input state (debounced before hitting the server for text filters).
+  const [searchInput, setSearchInput] = useState('');
+  const [companyInput, setCompanyInput] = useState('');
+  const [unitInput, setUnitInput] = useState('');
+  const debouncedSearch = useDebounce(searchInput, 300);
+  const debouncedCompany = useDebounce(companyInput, 300);
+  const debouncedUnit = useDebounce(unitInput, 300);
+
+  // Immediate (dropdown / date) filters.
   const [statusFilter, setStatusFilter] = useState<PermitStatus | 'all' | 'pending'>('all');
-  const [companyFilter, setCompanyFilter] = useState<string>('all');
-  const [unitFilter, setUnitFilter] = useState<string>('all');
   const [workTypeFilter, setWorkTypeFilter] = useState<string>('all');
   const [purposeFilter, setPurposeFilter] = useState<string>('all');
   const [scopeFilter, setScopeFilter] = useState<'all' | 'internal' | 'external'>('all');
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
+
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [activeTab, setActiveTab] = useState<'active' | 'archived'>('active');
+  const [page, setPage] = useState(1);
+  const [isExporting, setIsExporting] = useState(false);
 
-  const { data: permits, isLoading, error } = useWorkPermits();
-  const archivePermit = useArchiveWorkPermit();
-  const restorePermit = useRestoreWorkPermit();
-  const hardDeletePermit = useHardDeleteWorkPermit();
-  const bulkArchive = useBulkArchiveWorkPermits();
-  const bulkHardDelete = useBulkHardDeleteWorkPermits();
+  const { data: workTypes } = useWorkTypes();
 
-  // Initialize filter from URL params
+  // Initialize status filter from URL params.
   useEffect(() => {
     const statusParam = searchParams.get('status');
-    if (statusParam === 'pending' || statusParam === 'approved' || statusParam === 'rejected' || statusParam === 'closed') {
+    if (
+      statusParam === 'pending' ||
+      statusParam === 'approved' ||
+      statusParam === 'rejected' ||
+      statusParam === 'closed'
+    ) {
       setStatusFilter(statusParam);
     }
   }, [searchParams]);
@@ -89,114 +133,79 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
     setSearchParams(searchParams);
   };
 
-  const { activePermits, archivedPermits } = useMemo(() => {
-    const all = permits || [];
-    const active = all.filter((p: any) => !p.is_archived);
-    const archived = all.filter((p: any) => p.is_archived);
-    return { activePermits: active, archivedPermits: archived };
-  }, [permits]);
+  const filters: PermitListFilters = useMemo(
+    () => ({
+      search: debouncedSearch,
+      status: statusFilter,
+      company: debouncedCompany,
+      unit: debouncedUnit,
+      workTypeId: workTypeFilter,
+      purpose: purposeFilter,
+      scope: scopeFilter,
+      dateFrom,
+      dateTo,
+    }),
+    [
+      debouncedSearch,
+      statusFilter,
+      debouncedCompany,
+      debouncedUnit,
+      workTypeFilter,
+      purposeFilter,
+      scopeFilter,
+      dateFrom,
+      dateTo,
+    ],
+  );
 
-  // Dropdown options derived from the loaded permits so we only ever offer
-  // values that actually appear (sorted). Covers active + archived.
-  const { companyOptions, unitOptions, workTypeOptions, purposeOptions } = useMemo(() => {
-    const all = permits ?? [];
-    const uniq = (vals: (string | null | undefined)[]) =>
-      Array.from(new Set(vals.filter((v): v is string => !!v && v.trim() !== ''))).sort((a, b) =>
-        a.localeCompare(b),
-      );
-    return {
-      companyOptions: uniq(all.map((p) => p.contractor_name)),
-      unitOptions: uniq(all.map((p) => p.unit)),
-      workTypeOptions: uniq(all.map((p) => p.work_types?.name)),
-      // request_category isn't on the WorkPermit interface yet; read it via a
-      // narrow structural cast rather than `any` to avoid growing lint debt.
-      purposeOptions: uniq(
-        all.map((p) => (p as { request_category?: string | null }).request_category),
-      ),
-    };
-  }, [permits]);
+  // Any filter change resets to page 1 and clears the (page-scoped) selection.
+  useEffect(() => {
+    setPage(1);
+    setSelectedIds(new Set());
+  }, [filters]);
 
-  const filterPermits = (list: any[]) => {
-    return list.filter((permit) => {
-      const matchesSearch =
-        permit.permit_no.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        permit.contractor_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        permit.work_description.toLowerCase().includes(searchQuery.toLowerCase());
+  const { data: serverCounts } = usePermitListCounts(filters);
 
-      let matchesStatus = false;
-      if (statusFilter === 'all') {
-        matchesStatus = true;
-      } else if (statusFilter === 'pending') {
-        matchesStatus = permit.status.startsWith('pending') ||
-          permit.status === 'submitted' ||
-          permit.status === 'under_review';
-      } else {
-        matchesStatus = permit.status === statusFilter;
-      }
+  // The Archived tab only renders while it has matches; if a filter empties it
+  // while the user is viewing it, snap back to Active so they aren't stranded.
+  useEffect(() => {
+    if (activeTab === 'archived' && serverCounts && serverCounts.archived === 0) {
+      setActiveTab('active');
+      setPage(1);
+    }
+  }, [serverCounts, activeTab]);
 
-      const matchesCompany = companyFilter === 'all' || permit.contractor_name === companyFilter;
-      const matchesUnit = unitFilter === 'all' || permit.unit === unitFilter;
-      const matchesWorkType =
-        workTypeFilter === 'all' || (permit.work_types?.name ?? '') === workTypeFilter;
-      const matchesPurpose =
-        purposeFilter === 'all' || (permit.request_category ?? '') === purposeFilter;
-      const matchesScope =
-        scopeFilter === 'all' ||
-        (scopeFilter === 'internal' ? permit.is_internal === true : permit.is_internal !== true);
+  const {
+    data: pageData,
+    isLoading,
+    isError,
+    isFetching,
+  } = useWorkPermitsPage(filters, activeTab === 'archived', page, PAGE_SIZE);
 
-      // Date range = overlap between the permit's work window and [dateFrom, dateTo].
-      // Dates are stored as 'YYYY-MM-DD' strings, so lexical comparison is correct.
-      let matchesDate = true;
-      if (dateFrom) {
-        const end = permit.work_date_to || permit.work_date_from;
-        if (!end || end < dateFrom) matchesDate = false;
-      }
-      if (matchesDate && dateTo) {
-        const start = permit.work_date_from || permit.work_date_to;
-        if (!start || start > dateTo) matchesDate = false;
-      }
+  const rows = pageData?.rows ?? [];
+  const activeTotal =
+    serverCounts?.active ?? (activeTab === 'active' ? pageData?.count ?? 0 : 0);
+  const archivedTotal =
+    serverCounts?.archived ?? (activeTab === 'archived' ? pageData?.count ?? 0 : 0);
+  const currentTotal = activeTab === 'archived' ? archivedTotal : activeTotal;
+  const totalPages = Math.max(1, Math.ceil(currentTotal / PAGE_SIZE));
 
-      return (
-        matchesSearch &&
-        matchesStatus &&
-        matchesCompany &&
-        matchesUnit &&
-        matchesWorkType &&
-        matchesPurpose &&
-        matchesScope &&
-        matchesDate
-      );
-    });
-  };
-
-  const filteredActive = filterPermits(activePermits);
-  const filteredArchived = filterPermits(archivedPermits);
-  const { data: serverCounts } = usePermitListCounts(searchQuery, statusFilter);
-
-  // The server count only knows search + status. When any client-only filter
-  // (company/unit/work type/purpose/scope/date) is active, the server total no
-  // longer matches what's rendered, so fall back to the client-filtered length.
-  const extraFiltersActive =
-    companyFilter !== 'all' ||
-    unitFilter !== 'all' ||
+  const anyFilterActive =
+    !!searchInput ||
+    statusFilter !== 'all' ||
+    !!companyInput ||
+    !!unitInput ||
     workTypeFilter !== 'all' ||
     purposeFilter !== 'all' ||
     scopeFilter !== 'all' ||
     !!dateFrom ||
     !!dateTo;
-  const anyFilterActive = extraFiltersActive || !!searchQuery || statusFilter !== 'all';
-  const activeTotal = extraFiltersActive
-    ? filteredActive.length
-    : serverCounts?.active ?? filteredActive.length;
-  const archivedTotal = extraFiltersActive
-    ? filteredArchived.length
-    : serverCounts?.archived ?? filteredArchived.length;
 
   const clearFilters = () => {
-    setSearchQuery('');
+    setSearchInput('');
+    setCompanyInput('');
+    setUnitInput('');
     setStatusFilter('all');
-    setCompanyFilter('all');
-    setUnitFilter('all');
     setWorkTypeFilter('all');
     setPurposeFilter('all');
     setScopeFilter('all');
@@ -206,8 +215,36 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
     setSearchParams(searchParams);
   };
 
+  const goToPage = (n: number) => {
+    setSelectedIds(new Set());
+    setPage(Math.min(Math.max(1, n), totalPages));
+  };
+
+  const handleTabChange = (value: string) => {
+    setActiveTab(value as 'active' | 'archived');
+    setSelectedIds(new Set());
+    setPage(1);
+  };
+
+  const handleExport = async () => {
+    try {
+      setIsExporting(true);
+      const all = await fetchAllMatchingPermits(filters, activeTab === 'archived', EXPORT_CAP);
+      if (currentTotal > EXPORT_CAP) {
+        toast.warning(
+          `Export limited to the first ${EXPORT_CAP.toLocaleString()} of ${currentTotal.toLocaleString()} matching permits.`,
+        );
+      }
+      exportRowsToCsv(`permits-${format(new Date(), 'yyyy-MM-dd')}.csv`, all, CSV_COLUMNS);
+    } catch {
+      toast.error('Export failed. Please try again.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const toggleSelect = (id: string) => {
-    setSelectedIds(prev => {
+    setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -216,21 +253,29 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
   };
 
   const toggleSelectAll = (list: any[]) => {
-    const ids = list.map(p => p.id);
-    const allSelected = ids.every(id => selectedIds.has(id));
-    setSelectedIds(prev => {
+    const ids = list.map((p) => p.id);
+    const allSelected = ids.every((id) => selectedIds.has(id));
+    setSelectedIds((prev) => {
       const next = new Set(prev);
-      ids.forEach(id => allSelected ? next.delete(id) : next.add(id));
+      ids.forEach((id) => (allSelected ? next.delete(id) : next.add(id)));
       return next;
     });
   };
 
   const getSelectedPermits = (list: any[]) =>
-    list.filter(p => selectedIds.has(p.id)).map(p => ({
-      id: p.id,
-      permit_no: p.permit_no,
-      requester_name: p.requester_name || p.contractor_name,
-    }));
+    list
+      .filter((p) => selectedIds.has(p.id))
+      .map((p) => ({
+        id: p.id,
+        permit_no: p.permit_no,
+        requester_name: p.requester_name || p.contractor_name,
+      }));
+
+  const archivePermit = useArchiveWorkPermit();
+  const restorePermit = useRestoreWorkPermit();
+  const hardDeletePermit = useHardDeleteWorkPermit();
+  const bulkArchive = useBulkArchiveWorkPermits();
+  const bulkHardDelete = useBulkHardDeleteWorkPermits();
 
   const handleBulkArchive = (list: any[]) => {
     const selected = getSelectedPermits(list);
@@ -242,26 +287,47 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
     bulkHardDelete.mutate(selected, { onSuccess: () => setSelectedIds(new Set()) });
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <p className="text-destructive">Failed to load permits</p>
-      </div>
-    );
-  }
-
   const statusOptions: (PermitStatus | 'all' | 'pending')[] = [
     'all', 'pending', 'draft', 'submitted', 'under_review',
     'pending_pm', 'pending_it', 'approved', 'rejected', 'closed',
   ];
+
+  const renderPagination = () => {
+    if (currentTotal === 0) return null;
+    const start = (page - 1) * PAGE_SIZE + 1;
+    const end = Math.min(page * PAGE_SIZE, currentTotal);
+    return (
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 mt-4 border-t">
+        <p className="text-sm text-muted-foreground">
+          Showing {start}–{end} of {currentTotal}
+          {isFetching && <Loader2 className="inline w-3.5 h-3.5 ml-2 animate-spin" />}
+        </p>
+        {totalPages > 1 && (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page <= 1 || isFetching}
+              onClick={() => goToPage(page - 1)}
+            >
+              Previous
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              Page {page} of {totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page >= totalPages || isFetching}
+              onClick={() => goToPage(page + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const renderPermitGrid = (list: any[], isArchivedView = false) => {
     if (list.length === 0) {
@@ -307,28 +373,26 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
           </div>
         )}
 
-        {/* Select All */}
+        {/* Select all on this page */}
         {isAdmin && list.length > 0 && (
           <div className="flex items-center gap-2 mb-3">
             <Checkbox
-              checked={list.every(p => selectedIds.has(p.id))}
+              checked={list.every((p) => selectedIds.has(p.id))}
               onCheckedChange={() => toggleSelectAll(list)}
             />
-            <span className="text-sm text-muted-foreground">Select All</span>
+            <span className="text-sm text-muted-foreground">Select all on this page</span>
           </div>
         )}
 
         <div
           className={cn(
-            viewMode === 'grid'
-              ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'
-              : 'space-y-3'
+            viewMode === 'grid' ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'space-y-3',
           )}
         >
           {list.map((permit: any) => (
             <div key={permit.id} className="relative">
               {isAdmin && (
-                <div className="absolute top-2 left-2 z-10" onClick={e => e.stopPropagation()}>
+                <div className="absolute top-2 left-2 z-10" onClick={(e) => e.stopPropagation()}>
                   <Checkbox
                     checked={selectedIds.has(permit.id)}
                     onCheckedChange={() => toggleSelect(permit.id)}
@@ -356,16 +420,21 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
                 onClick={() => navigate(`/permits/${permit.id}`)}
               />
               {isAdmin && (
-                <div className="absolute top-2 right-2 z-10 flex gap-1" onClick={e => e.stopPropagation()}>
+                <div
+                  className="absolute top-2 right-2 z-10 flex gap-1"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   {!isArchivedView ? (
                     <AdminDeleteDialog
                       title="Archive Work Permit"
                       description={`Archive permit ${permit.permit_no}? It can be restored later.`}
-                      onConfirm={() => archivePermit.mutate({
-                        id: permit.id,
-                        permit_no: permit.permit_no,
-                        requester_name: permit.requester_name || permit.contractor_name,
-                      })}
+                      onConfirm={() =>
+                        archivePermit.mutate({
+                          id: permit.id,
+                          permit_no: permit.permit_no,
+                          requester_name: permit.requester_name || permit.contractor_name,
+                        })
+                      }
                       isPending={archivePermit.isPending}
                       variant="icon"
                       actionIcon="archive"
@@ -376,11 +445,13 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
                       <AdminDeleteDialog
                         title="Restore Work Permit"
                         description={`Restore permit ${permit.permit_no} back to active?`}
-                        onConfirm={() => restorePermit.mutate({
-                          id: permit.id,
-                          permit_no: permit.permit_no,
-                          requester_name: permit.requester_name || permit.contractor_name,
-                        })}
+                        onConfirm={() =>
+                          restorePermit.mutate({
+                            id: permit.id,
+                            permit_no: permit.permit_no,
+                            requester_name: permit.requester_name || permit.contractor_name,
+                          })
+                        }
                         isPending={restorePermit.isPending}
                         variant="icon"
                         actionLabel="Restore"
@@ -390,11 +461,13 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
                       <AdminDeleteDialog
                         title="Permanently Delete"
                         description={`Permanently delete permit ${permit.permit_no}? This cannot be undone.`}
-                        onConfirm={() => hardDeletePermit.mutate({
-                          id: permit.id,
-                          permit_no: permit.permit_no,
-                          requester_name: permit.requester_name || permit.contractor_name,
-                        })}
+                        onConfirm={() =>
+                          hardDeletePermit.mutate({
+                            id: permit.id,
+                            permit_no: permit.permit_no,
+                            requester_name: permit.requester_name || permit.contractor_name,
+                          })
+                        }
                         isPending={hardDeletePermit.isPending}
                         variant="icon"
                         actionIcon="delete"
@@ -411,11 +484,7 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="space-y-6"
-    >
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -427,31 +496,12 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() =>
-              exportRowsToCsv(
-                `permits-${format(new Date(), 'yyyy-MM-dd')}.csv`,
-                filteredActive,
-                [
-                  { header: 'Permit No', accessor: 'permit_no' },
-                  { header: 'Status', accessor: 'status' },
-                  { header: 'Contractor', accessor: 'contractor_name' },
-                  { header: 'Requester', accessor: (p: any) => p.requester_name || '' },
-                  { header: 'Work Type', accessor: (p: any) => p.work_types?.name || '' },
-                  { header: 'Location', accessor: 'work_location' },
-                  { header: 'Unit', accessor: 'unit' },
-                  { header: 'Floor', accessor: 'floor' },
-                  { header: 'Date From', accessor: 'work_date_from' },
-                  { header: 'Date To', accessor: 'work_date_to' },
-                  { header: 'Description', accessor: 'work_description' },
-                  { header: 'Created', accessor: 'created_at' },
-                ],
-              )
-            }
-            disabled={filteredActive.length === 0}
-          >
-            <Download className="w-4 h-4 mr-2" />
+          <Button variant="outline" onClick={handleExport} disabled={currentTotal === 0 || isExporting}>
+            {isExporting ? (
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+            ) : (
+              <Download className="w-4 h-4 mr-2" />
+            )}
             Export CSV
           </Button>
           {currentRole === 'tenant' && (
@@ -465,14 +515,14 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
         </div>
       </div>
 
-      {/* Filters */}
+      {/* Search + view toggle */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Search permits..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             className="pl-9"
           />
         </div>
@@ -515,33 +565,21 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
             </SelectContent>
           </Select>
 
-          <Select value={companyFilter} onValueChange={setCompanyFilter}>
-            <SelectTrigger className="w-full sm:w-48">
-              <SelectValue placeholder="Company" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Companies</SelectItem>
-              {companyOptions.map((c) => (
-                <SelectItem key={c} value={c}>
-                  {c}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Input
+            placeholder="Company…"
+            value={companyInput}
+            onChange={(e) => setCompanyInput(e.target.value)}
+            className="w-full sm:w-48"
+            aria-label="Filter by company"
+          />
 
-          <Select value={unitFilter} onValueChange={setUnitFilter}>
-            <SelectTrigger className="w-full sm:w-40">
-              <SelectValue placeholder="Unit" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Units</SelectItem>
-              {unitOptions.map((u) => (
-                <SelectItem key={u} value={u}>
-                  {u}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Input
+            placeholder="Unit…"
+            value={unitInput}
+            onChange={(e) => setUnitInput(e.target.value)}
+            className="w-full sm:w-32"
+            aria-label="Filter by unit"
+          />
 
           <Select value={workTypeFilter} onValueChange={setWorkTypeFilter}>
             <SelectTrigger className="w-full sm:w-48">
@@ -549,29 +587,27 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Work Types</SelectItem>
-              {workTypeOptions.map((w) => (
-                <SelectItem key={w} value={w}>
-                  {w}
+              {(workTypes ?? []).map((wt) => (
+                <SelectItem key={wt.id} value={wt.id}>
+                  {wt.name}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
 
-          {purposeOptions.length > 0 && (
-            <Select value={purposeFilter} onValueChange={setPurposeFilter}>
-              <SelectTrigger className="w-full sm:w-48">
-                <SelectValue placeholder="Purpose" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Purposes</SelectItem>
-                {purposeOptions.map((p) => (
-                  <SelectItem key={p} value={p}>
-                    {purposeLabel(p)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
+          <Select value={purposeFilter} onValueChange={setPurposeFilter}>
+            <SelectTrigger className="w-full sm:w-48">
+              <SelectValue placeholder="Purpose" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Purposes</SelectItem>
+              {PURPOSE_ORDER.map((p) => (
+                <SelectItem key={p} value={p}>
+                  {PURPOSE_LABELS[p]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
           <Select
             value={scopeFilter}
@@ -616,24 +652,31 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
         </div>
       </div>
 
-      {isAdmin && archivedPermits.length > 0 ? (
-        <Tabs defaultValue="active" onValueChange={() => setSelectedIds(new Set())}>
-          <TabsList>
-            <TabsTrigger value="active">Active ({activeTotal})</TabsTrigger>
-            <TabsTrigger value="archived">
-              <Archive className="w-3.5 h-3.5 mr-1.5" />
-              Archived ({archivedTotal})
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="active">
-            {renderPermitGrid(filteredActive)}
-          </TabsContent>
-          <TabsContent value="archived">
-            {renderPermitGrid(filteredArchived, true)}
-          </TabsContent>
-        </Tabs>
+      {/* Results */}
+      {isError ? (
+        <div className="text-center py-12">
+          <p className="text-destructive">Failed to load permits</p>
+        </div>
+      ) : isLoading ? (
+        <div className="flex items-center justify-center min-h-[300px]">
+          <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+        </div>
       ) : (
-        renderPermitGrid(filteredActive)
+        <>
+          {isAdmin && archivedTotal > 0 && (
+            <Tabs value={activeTab} onValueChange={handleTabChange}>
+              <TabsList>
+                <TabsTrigger value="active">Active ({activeTotal})</TabsTrigger>
+                <TabsTrigger value="archived">
+                  <Archive className="w-3.5 h-3.5 mr-1.5" />
+                  Archived ({archivedTotal})
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          )}
+          {renderPermitGrid(rows, activeTab === 'archived')}
+          {renderPagination()}
+        </>
       )}
     </motion.div>
   );
