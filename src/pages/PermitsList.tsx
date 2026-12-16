@@ -476,21 +476,6 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
             className="pl-9"
           />
         </div>
-        <Select value={statusFilter} onValueChange={handleStatusChange}>
-          <SelectTrigger className="w-full sm:w-48">
-            <Filter className="w-4 h-4 mr-2" />
-            <SelectValue placeholder="Filter by status" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Statuses</SelectItem>
-            <SelectItem value="pending">All Pending</SelectItem>
-            {statusOptions.slice(2).map((status) => (
-              <SelectItem key={status} value={status}>
-                {statusLabels[status as PermitStatus]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
         <div className="flex border rounded-lg p-1">
           <Button
             variant="ghost"
@@ -511,9 +496,25 @@ export default function PermitsList({ currentRole }: PermitsListProps) {
         </div>
       </div>
 
-      {/* Advanced filters: company, unit, work type, purpose, internal/external, date range */}
+      {/* Advanced filters: status, company, unit, work type, purpose, internal/external, date range */}
       <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3">
         <div className="flex flex-wrap items-center gap-3">
+          <Select value={statusFilter} onValueChange={handleStatusChange}>
+            <SelectTrigger className="w-full sm:w-48">
+              <Filter className="w-4 h-4 mr-2" />
+              <SelectValue placeholder="Filter by status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Statuses</SelectItem>
+              <SelectItem value="pending">All Pending</SelectItem>
+              {statusOptions.slice(2).map((status) => (
+                <SelectItem key={status} value={status}>
+                  {statusLabels[status as PermitStatus]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
           <Select value={companyFilter} onValueChange={setCompanyFilter}>
             <SelectTrigger className="w-full sm:w-48">
               <SelectValue placeholder="Company" />
