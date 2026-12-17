@@ -347,17 +347,49 @@ export function useProcessedPermitsForApprover() {
   });
 }
 
-// Server-side counts (RLS-scoped) so the cards stay accurate past the 1000-row fetch cap.
+// Statuses the dashboard does NOT treat as pending. Its complement — everything
+// else — is the pending bucket, which keeps dynamically configured pending_*
+// roles plus submitted / under_review / rework_needed without ever applying LIKE
+// to the status enum (enum-safe, per the permit-count security rule). This
+// differs from NON_PENDING_PERMIT_STATUSES (the All Permits list definition,
+// which excludes rework_needed): the dashboard counts rework_needed as pending,
+// matching the former get_work_permit_stats RPC so the card totals are unchanged.
+const NON_PENDING_STAT_STATUSES = [
+  'draft', 'approved', 'rejected', 'closed', 'cancelled', 'superseded',
+] as const;
+
+// Server-side counts (RLS-scoped) so the cards stay accurate past the 1000-row
+// fetch cap. One exact HEAD count per bucket (head:true fetches no rows, only
+// the count), issued in parallel — mirrors the usePermitListCounts pattern.
+// Counts the whole table (no is_archived filter), matching the stats the
+// dashboard has always shown. RLS still scopes what each caller may count.
 export function usePermitStats() {
   const { user } = useAuth();
   useWorkPermits(); // keeps the realtime subscription that invalidates ['work-permits', ...]
   const { data } = useQuery({
     queryKey: ['work-permits', 'stats'],
     enabled: !!user,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_work_permit_stats' as any);
-      if (error) throw error;
-      return (data ?? {}) as Record<string, number>;
+    queryFn: async (): Promise<Record<string, number>> => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const count = async (apply: (q: any) => any): Promise<number> => {
+        const base = supabase.from('work_permits').select('id', { count: 'exact', head: true });
+        const { count: c, error } = await apply(base);
+        if (error) throw error;
+        return c ?? 0;
+      };
+      const [total, draft, pending, approved, rejected, closed, cancelled, sla_breached, urgent] =
+        await Promise.all([
+          count((q) => q),
+          count((q) => q.eq('status', 'draft')),
+          count((q) => q.not('status', 'in', `(${NON_PENDING_STAT_STATUSES.join(',')})`)),
+          count((q) => q.eq('status', 'approved')),
+          count((q) => q.eq('status', 'rejected')),
+          count((q) => q.eq('status', 'closed')),
+          count((q) => q.in('status', ['cancelled', 'superseded'])),
+          count((q) => q.is('sla_breached', true)),
+          count((q) => q.eq('urgency', 'urgent')),
+        ]);
+      return { total, draft, pending, approved, rejected, closed, cancelled, sla_breached, urgent };
     },
   });
   const n = (k: string) => Number(data?.[k] ?? 0);
