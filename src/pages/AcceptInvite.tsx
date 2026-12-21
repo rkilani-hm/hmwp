@@ -140,6 +140,12 @@ export default function AcceptInvite() {
           .from('tenant_units').insert(rows);
       }
 
+      // 4. Send the welcome email with the how-to guide attached. Fire-and-forget:
+      //    the account is already set up, so a mail hiccup must not block entry.
+      supabase.functions.invoke('send-tenant-welcome').catch((mailErr) => {
+        console.error('Welcome email dispatch failed (non-fatal):', mailErr);
+      });
+
       toast.success('Welcome! Your account is ready.', { id: toastId });
       setState('done');
       setTimeout(() => navigate('/', { replace: true }), 1500);
