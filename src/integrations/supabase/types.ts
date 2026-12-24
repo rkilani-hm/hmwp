@@ -1195,6 +1195,7 @@ export type Database = {
           is_valid: boolean | null
           mime_type: string | null
           permit_id: string
+          portal_file_id: string | null
           updated_at: string
           uploaded_by: string | null
         }
@@ -1217,6 +1218,7 @@ export type Database = {
           is_valid?: boolean | null
           mime_type?: string | null
           permit_id: string
+          portal_file_id?: string | null
           updated_at?: string
           uploaded_by?: string | null
         }
@@ -1238,6 +1240,7 @@ export type Database = {
           is_valid?: boolean | null
           mime_type?: string | null
           permit_id?: string
+          portal_file_id?: string | null
           updated_at?: string
           uploaded_by?: string | null
         }
