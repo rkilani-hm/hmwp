@@ -87,6 +87,7 @@ export function useForwardPermit() {
       queryClient.invalidateQueries({ queryKey: ['pending-permits-approver'] });
       queryClient.invalidateQueries({ queryKey: ['permit-approvals', variables.permitId] });
       queryClient.invalidateQueries({ queryKey: ['permit-active-approvers', variables.permitId] });
+      queryClient.invalidateQueries({ queryKey: ['permit-action-role', variables.permitId] });
       queryClient.invalidateQueries({ queryKey: ['activity-logs', variables.permitId] });
       toast.success('Permit forwarded successfully');
     },
@@ -150,6 +151,7 @@ export function useForwardPermitToUser() {
       queryClient.invalidateQueries({ queryKey: ['pending-permits-approver'] });
       queryClient.invalidateQueries({ queryKey: ['permit-approvals', variables.permitId] });
       queryClient.invalidateQueries({ queryKey: ['permit-active-approvers', variables.permitId] });
+      queryClient.invalidateQueries({ queryKey: ['permit-action-role', variables.permitId] });
       queryClient.invalidateQueries({ queryKey: ['activity-logs', variables.permitId] });
       toast.success('Permit forwarded successfully');
     },

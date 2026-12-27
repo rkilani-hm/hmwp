@@ -123,6 +123,9 @@ export default function ApproverInbox() {
   
   // Dialog states
   const [selectedPermit, setSelectedPermit] = useState<WorkPermit | null>(null);
+  // Resolved before the dialog opens: a fingerprint check is bound to this role
+  // and the server rejects it if we then submit a different one.
+  const [selectedRole, setSelectedRole] = useState('helpdesk');
   const [approvalDialogOpen, setApprovalDialogOpen] = useState(false);
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [reworkDialogOpen, setReworkDialogOpen] = useState(false);
@@ -240,14 +243,16 @@ export default function ApproverInbox() {
     if (failed === 0) toast.success(`Approved ${success} permit${success !== 1 ? 's' : ''}`);
     else toast.warning(`Approved ${success}, failed ${failed}`);
   };
-  const handleApproveClick = (e: React.MouseEvent, permit: WorkPermit) => {
+  const handleApproveClick = async (e: React.MouseEvent, permit: WorkPermit) => {
     e.stopPropagation();
+    setSelectedRole(await getApprovalRole(permit));
     setSelectedPermit(permit);
     setApprovalDialogOpen(true);
   };
 
-  const handleRejectClick = (e: React.MouseEvent, permit: WorkPermit) => {
+  const handleRejectClick = async (e: React.MouseEvent, permit: WorkPermit) => {
     e.stopPropagation();
+    setSelectedRole(await getApprovalRole(permit));
     setSelectedPermit(permit);
     setRejectDialogOpen(true);
   };
@@ -267,12 +272,10 @@ export default function ApproverInbox() {
   const handleSecureApproval = async (auth: AuthPayload, signature: string | null) => {
     if (!selectedPermit) return;
 
-    const role = await getApprovalRole(selectedPermit);
-
     try {
       await secureApprove.mutateAsync({
         permitId: selectedPermit.id,
-        role,
+        role: selectedRole,
         approved: true,
         auth,
         signature,
@@ -290,12 +293,10 @@ export default function ApproverInbox() {
   const handleSecureReject = async (auth: AuthPayload, signature: string | null) => {
     if (!selectedPermit) return;
 
-    const role = await getApprovalRole(selectedPermit);
-
     try {
       await secureApprove.mutateAsync({
         permitId: selectedPermit.id,
-        role,
+        role: selectedRole,
         approved: false,
         auth,
         signature: null,
@@ -662,11 +663,7 @@ export default function ApproverInbox() {
         isLoading={secureApprove.isPending}
         authBinding={selectedPermit ? {
           permitId: selectedPermit.id,
-          // Display-only role for the dialog header / WebAuthn challenge.
-          // Actual approval uses the awaited resolveApprovalRole in
-          // handleSecureApproval which picks the correct role from
-          // permit_active_approvers.
-          role: (roles.find((r) => r !== 'tenant') as string) || 'helpdesk',
+          role: selectedRole,
         } : { role: 'helpdesk' }}
       />
 
@@ -683,8 +680,7 @@ export default function ApproverInbox() {
         isLoading={secureApprove.isPending}
         authBinding={selectedPermit ? {
           permitId: selectedPermit.id,
-          // See note on the approve dialog binding above.
-          role: (roles.find((r) => r !== 'tenant') as string) || 'helpdesk',
+          role: selectedRole,
         } : { role: 'helpdesk' }}
       />
 

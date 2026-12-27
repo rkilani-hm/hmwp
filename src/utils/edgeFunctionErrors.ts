@@ -16,9 +16,33 @@ export interface EdgeFunctionData {
 }
 
 /**
+ * Read the JSON body of a failed edge function call.
+ *
+ * On any non-2xx response supabase-js returns `data: null` and keeps the raw
+ * Response on `error.context`, so the server's own explanation is lost unless
+ * it is read from there. Returns null when there is no readable JSON body.
+ */
+export async function readEdgeFunctionErrorBody(error: unknown): Promise<EdgeFunctionData | null> {
+  const context = (error as { context?: unknown } | null)?.context;
+  if (!(context instanceof Response)) return null;
+  try {
+    const body = await context.clone().json();
+    return body && typeof body === 'object' ? (body as EdgeFunctionData) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Parse edge function error into a user-friendly message
  */
 export function parseEdgeFunctionError(error: EdgeFunctionError | null, data: EdgeFunctionData | null): string {
+  // Rate limited: say how long to wait rather than just "try again later"
+  if (data?.retryAfter) {
+    const minutes = Math.ceil(data.retryAfter / 60);
+    return `Too many attempts. Please wait ${minutes} minute${minutes > 1 ? 's' : ''} before trying again.`;
+  }
+
   // Check if data contains an error message from the edge function
   if (data?.error) {
     return data.error;

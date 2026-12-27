@@ -44,6 +44,12 @@ function checkRateLimit(userId: string, ipAddress: string) {
   return { allowed: true as const };
 }
 
+// The limit is there to stop password guessing, so a verified identity clears
+// it. Otherwise an approver's 6th genuine approval in 15 minutes is refused.
+function clearRateLimit(userId: string, ipAddress: string) {
+  rateLimitStore.delete(`${userId}:${ipAddress}`);
+}
+
 // ---------------------------------------------------------------------------
 // Password verification (timing-safe, unchanged)
 // ---------------------------------------------------------------------------
@@ -479,6 +485,7 @@ export const handler = async (req: Request): Promise<Response> => {
       webauthnCredentialRowId = result.credentialRowId;
     }
 
+    clearRateLimit(user.id, ipAddress);
     console.log(`Identity verified for ${user.id} via ${authMethod}`);
 
     // -----------------------------------------------------------------------
@@ -760,10 +767,11 @@ export const handler = async (req: Request): Promise<Response> => {
       });
     }
 
-    // ---- Phase 2b dual-write: mirror into permit_approvals ----
-    // Legacy columns above are still the source of truth. This write is
-    // non-blocking — failures are logged and do not affect the approval.
-    await mirrorPermitApproval(serviceClient, {
+    // ---- Record the decision in permit_approvals ----
+    // Not optional: the inbox, "Currently with" and the current-step check
+    // above all read this table. If the row stays pending, the permit stays
+    // with this approver even though work_permits.status has moved on.
+    const decisionRow: Parameters<typeof mirrorPermitApproval>[1] = {
       permitId,
       roleName: roleField,
       status: approvalStatus as "approved" | "rejected",
@@ -779,7 +787,17 @@ export const handler = async (req: Request): Promise<Response> => {
       ipAddress,
       userAgent,
       deviceInfo,
-    });
+    };
+    const decisionRecorded = await mirrorPermitApproval(serviceClient, decisionRow)
+      || await mirrorPermitApproval(serviceClient, decisionRow);
+    // Safe to retry: the step is still pending, so the same approval is
+    // accepted again and computes the same next status. Finished permits need
+    // no retry because the active-step view ignores them.
+    if (!decisionRecorded && !["approved", "rejected"].includes(updatedPermit.status)) {
+      return new Response(JSON.stringify({
+        error: "Your approval could not be fully recorded, so the permit is still with you. Please approve it again.",
+      }), { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } });
+    }
 
     await serviceClient.from("activity_logs").insert({
       permit_id: permitId,

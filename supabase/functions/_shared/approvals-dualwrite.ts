@@ -36,10 +36,15 @@ export interface PermitApprovalMirror {
   deviceInfo: Record<string, unknown> | null;
 }
 
+/**
+ * Returns false when the row could not be written. Callers must not ignore
+ * that for a permit still in progress: permit_active_approvers reads this
+ * table, so a lost write leaves the step sitting with the same approver.
+ */
 export async function mirrorPermitApproval(
   client: SupabaseLike,
   m: PermitApprovalMirror,
-): Promise<void> {
+): Promise<boolean> {
   try {
     const row: Record<string, unknown> = {
       permit_id: m.permitId,
@@ -64,9 +69,12 @@ export async function mirrorPermitApproval(
       .upsert(row, { onConflict: "permit_id,role_name" });
     if (error) {
       console.error("[dualwrite] permit_approvals upsert failed:", error);
+      return false;
     }
+    return true;
   } catch (err) {
     console.error("[dualwrite] permit_approvals threw:", err);
+    return false;
   }
 }
 
