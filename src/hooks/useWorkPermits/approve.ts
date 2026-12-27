@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
-import { parseEdgeFunctionError } from '@/utils/edgeFunctionErrors';
+import { parseEdgeFunctionError, readEdgeFunctionErrorBody } from '@/utils/edgeFunctionErrors';
 import { approveVerb } from '@/utils/actorVerb';
 import { notifyActiveApprovers } from './_shared';
 
@@ -178,6 +178,22 @@ export function useSecureApprovePermit() {
   // success toast (Approve/Approved vs Review/Reviewed) — cosmetic only.
   const { profile } = useAuth();
 
+  // Refetch everything that depends on whose turn it is. Resolves once the
+  // queries that decide whether Approve is shown are up to date.
+  const refreshPermit = (permitId: string) => {
+    queryClient.invalidateQueries({ queryKey: ['work-permits'] });
+    queryClient.invalidateQueries({ queryKey: ['work-permit', permitId] });
+    queryClient.invalidateQueries({ queryKey: ['pending-permits-approver'] });
+    queryClient.invalidateQueries({ queryKey: ['permit-approvals', permitId] });
+    queryClient.invalidateQueries({ queryKey: ['activity-logs', permitId] });
+    queryClient.invalidateQueries({ queryKey: ['my-pending-adhoc'] });
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['permit-active-approvers', permitId] }),
+      queryClient.invalidateQueries({ queryKey: ['permit-action-role', permitId] }),
+      queryClient.invalidateQueries({ queryKey: ['permit-adhoc-approvals', permitId] }),
+    ]);
+  };
+
   return useMutation({
     mutationFn: async ({
       permitId,
@@ -230,8 +246,9 @@ export function useSecureApprovePermit() {
       );
 
       if (error) {
-        const userFriendlyMessage = parseEdgeFunctionError(error, data);
-        console.error('Edge function error:', error, 'Data:', data);
+        const errorBody = await readEdgeFunctionErrorBody(error);
+        const userFriendlyMessage = parseEdgeFunctionError(error, errorBody);
+        console.error('Edge function error:', error, 'Body:', errorBody);
         throw new Error(userFriendlyMessage);
       }
       if (data?.error) {
@@ -241,22 +258,19 @@ export function useSecureApprovePermit() {
       return data;
     },
     onSuccess: (_data, variables) => {
-      // See sibling useApprovePermit for the full list rationale —
-      // both code paths must keep cache state consistent or stale
-      // rows linger in the inbox + progress sidebar after action.
-      queryClient.invalidateQueries({ queryKey: ['work-permits'] });
-      queryClient.invalidateQueries({ queryKey: ['work-permit', variables.permitId] });
-      queryClient.invalidateQueries({ queryKey: ['pending-permits-approver'] });
-      queryClient.invalidateQueries({ queryKey: ['permit-approvals', variables.permitId] });
-      queryClient.invalidateQueries({ queryKey: ['permit-active-approvers', variables.permitId] });
-      queryClient.invalidateQueries({ queryKey: ['activity-logs', variables.permitId] });
       toast.success(
         variables.approved
           ? `Permit ${approveVerb(profile?.actor_type, 'past').toLowerCase()} with verified signature!`
           : 'Permit rejected',
       );
+      // Returned so the mutation stays pending until the page knows whose turn
+      // it is now; the Approve button must not reappear in between.
+      return refreshPermit(variables.permitId);
     },
-    onError: (error: Error) => {
+    onError: (error: Error, variables) => {
+      // A failure can mean the step has already moved on (or the approval was
+      // saved but the reply was lost), so show the permit's real state.
+      refreshPermit(variables.permitId);
       const message = error.message || 'Failed to process approval';
       if (
         !message.toLowerCase().includes('password') &&

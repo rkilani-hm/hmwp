@@ -8,7 +8,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { parseEdgeFunctionError } from '@/utils/edgeFunctionErrors';
+import { parseEdgeFunctionError, readEdgeFunctionErrorBody } from '@/utils/edgeFunctionErrors';
 import { useAuth } from '@/contexts/AuthContext';
 import { approveVerb } from '@/utils/actorVerb';
 
@@ -56,7 +56,7 @@ export function useSecureApproveGatePass() {
         { body },
       );
       if (error) {
-        const msg = parseEdgeFunctionError(error, data);
+        const msg = parseEdgeFunctionError(error, await readEdgeFunctionErrorBody(error));
         throw new Error(msg);
       }
       if (data?.error) {

@@ -121,6 +121,57 @@ Deno.test('current-step check still delegates role and ad-hoc authorization to t
   });
 });
 
+Deno.test('an approver with the right password is not rate limited by their own approvals', async () => {
+  await mocked(async () => {
+    for (let i = 1; i <= 7; i++) {
+      const res = await verifyApproval(request(approvalBody, 'browser-fixture', 'busy-approver-ip'));
+      await res.body?.cancel();
+      assertEquals(res.status, 403, `approval ${i} should reach the step check, not the rate limiter`);
+    }
+  }, (url) => {
+    const auth = authRoute(url); if (auth) return auth;
+    if (url.pathname === '/rest/v1/permit_active_approvers') return response([]);
+    throw new Error(`Unexpected approval route ${url.pathname}`);
+  });
+});
+
+Deno.test('repeated wrong passwords are still locked out after five attempts', async () => {
+  await mocked(async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const res = await verifyApproval(request(approvalBody, 'browser-fixture', 'guessing-ip'));
+      await res.body?.cancel();
+      statuses.push(res.status);
+    }
+    assertEquals(statuses, [401, 401, 401, 401, 401, 429]);
+  }, (url) => {
+    if (url.pathname === '/auth/v1/token') return response({ error: 'invalid_grant', error_description: 'Invalid login credentials' }, 400);
+    const auth = authRoute(url); if (auth) return auth;
+    throw new Error(`Unexpected approval route ${url.pathname}`);
+  });
+});
+
+Deno.test('an approval whose decision row was not saved is reported, not shown as success', async () => {
+  let attempts = 0;
+  await mocked(async () => {
+    const res = await verifyApproval(request(approvalBody, 'browser-fixture', 'lost-write-ip'));
+    assertEquals(res.status, 500);
+    assert((await res.json()).error.includes('still with you'));
+    assertEquals(attempts, 2);
+  }, (url, method) => {
+    const auth = authRoute(url); if (auth) return auth;
+    if (url.pathname === '/rest/v1/permit_active_approvers') return response([{ role_name: 'pm' }]);
+    if (url.pathname === '/rest/v1/rpc/authorize_permit_approval') return response({ allowed: true });
+    if (url.pathname === '/rest/v1/profiles') return response({ full_name: 'Fixture Approver', actor_type: 'approver' });
+    if (url.pathname === '/rest/v1/signature_audit_logs') return response(null, 201);
+    if (url.pathname === '/rest/v1/work_permits') {
+      return response({ id: permitId, permit_no: 'WP-FIXTURE', status: method === 'PATCH' ? 'pending_bdcr' : 'pending_pm' });
+    }
+    if (url.pathname === '/rest/v1/permit_approvals') { attempts++; return response({ message: 'fixture write failure' }, 500); }
+    throw new Error(`Unexpected approval route ${method} ${url.pathname}`);
+  });
+});
+
 const fullPermitFixture = {
   id: permitId,
   permit_no: 'WP-FIXTURE',

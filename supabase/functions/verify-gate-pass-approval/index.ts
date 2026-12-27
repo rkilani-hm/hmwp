@@ -51,6 +51,12 @@ function checkRateLimit(userId: string, ipAddress: string) {
   return { allowed: true as const };
 }
 
+// The limit is there to stop password guessing, so a verified identity clears
+// it. Otherwise an approver's 6th genuine approval in 15 minutes is refused.
+function clearRateLimit(userId: string, ipAddress: string) {
+  rateLimitStore.delete(`${userId}:${ipAddress}`);
+}
+
 async function constantTimePasswordCheck(
   supabaseUrl: string,
   supabaseAnonKey: string,
@@ -317,6 +323,7 @@ serve(async (req) => {
       }
       webauthnCredentialRowId = result.credentialRowId;
     }
+    clearRateLimit(user.id, ipAddress);
 
     // Fetch current gate pass
     const { data: gp, error: fetchErr } = await adminClient

@@ -30,6 +30,7 @@ import { Badge } from '@/components/ui/badge';
 import { PermitStatus } from '@/types/workPermit';
 import { humanRoleName } from '@/utils/roleDisplay';
 import { approveVerb } from '@/utils/actorVerb';
+import { resolveActingRole } from '@/utils/approvalRole';
 import {
   ArrowLeft,
   Building2,
@@ -282,33 +283,18 @@ export default function PermitDetail({ currentRole }: PermitDetailProps) {
   // inbox, so the two stay in sync. A user holding any role found in
   // the active-approvers list can act. (Previous impl used a hardcoded
   // map of legacy status -> role names; broke for custom roles.)
+  const actingRole = resolveActingRole(activeApprovers.map((a) => a.role_name), roles, actionRole);
   const canApprove = () => {
     if (currentRole === 'tenant') return false;
     if (activeApproversLoading) return false;
-    if (activeApprovers.length === 0) return false;
-    // Forwarded/delegated users don't hold the step's role, but the server
-    // resolved an action role for them — honour it.
-    if (actionRole) return true;
-    const activeRoleNames = new Set(activeApprovers.map((a) => a.role_name));
-    return roles.some((r) => activeRoleNames.has(r as string));
+    return actingRole !== null;
   };
 
   // getApprovalRole: which OF the active roles is the current user
   // acting as? If user holds multiple matching roles, prefer the
   // earliest step_order (the most active one in the workflow). The
   // approve edge function then double-checks role assignment via RLS.
-  const getApprovalRole = (): string => {
-    // Prefer the server-resolved action role (covers forward/delegation, where
-    // the user does not hold the step's role).
-    // Roles the user holds directly win (earliest step first); the server
-    // action role is only used for forward/delegation.
-    const matchingActive = activeApprovers.filter((a) => roles.includes(a.role_name as any));
-    if (matchingActive.length > 0) return matchingActive[0].role_name;
-    if (actionRole) return actionRole;
-    // Fallback: any role the user has from the active list (defensive)
-    const activeRoleNames = activeApprovers.map((a) => a.role_name);
-    return roles.find((r) => activeRoleNames.includes(r as string)) || 'helpdesk';
-  };
+  const getApprovalRole = (): string => actingRole ?? 'helpdesk';
 
   const handleApprove = () => {
     setApprovalAction('approve');
