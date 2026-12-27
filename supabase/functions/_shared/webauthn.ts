@@ -144,6 +144,38 @@ export async function storeChallenge(opts: {
   return data.id as string;
 }
 
+// One fingerprint check covering several permits. Every permit gets its own
+// single-use row bound to that permit + role, all holding the same challenge, so
+// the one assertion can approve exactly the listed permits, once each.
+export async function storeApprovalBatch(opts: {
+  userId: string;
+  challenge: string;
+  items: { permitId: string; role: string }[];
+  ttlSeconds: number;
+}): Promise<Record<string, string>> {
+  const { userId, challenge, items, ttlSeconds } = opts;
+  const batchId = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
+
+  const { data, error } = await getServiceClient()
+    .from("webauthn_challenges")
+    .insert(items.map(({ permitId, role }) => ({
+      user_id: userId,
+      purpose: "approval",
+      challenge,
+      binding: { permitId, role, action: "approve", batchId },
+      expires_at: expiresAt,
+    })))
+    .select("id, binding");
+
+  if (error || !data || data.length !== items.length) {
+    throw new Error(`Failed to store challenges: ${error?.message ?? "incomplete write"}`);
+  }
+  return Object.fromEntries(
+    data.map((row) => [(row.binding as ChallengeBinding).permitId as string, row.id as string]),
+  );
+}
+
 export async function consumeChallenge(opts: {
   challengeId: string;
   userId: string;

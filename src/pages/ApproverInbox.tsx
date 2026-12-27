@@ -41,6 +41,7 @@ import { formatDistanceToNow, isPast, parseISO, format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { SecureApprovalDialog } from '@/components/SecureApprovalDialog';
 import type { AuthPayload } from '@/components/SecureApprovalDialog';
+import { authForPermit } from '@/utils/bulkApproval';
 import { ReworkDialog } from '@/components/ReworkDialog';
 import { ForwardPermitDialog } from '@/components/ForwardPermitDialog';
 import { toast } from 'sonner';
@@ -132,6 +133,10 @@ export default function ApproverInbox() {
   const [forwardDialogOpen, setForwardDialogOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkApproveDialogOpen, setBulkApproveDialogOpen] = useState(false);
+  // Fixed when the bulk dialog opens: a fingerprint check covers exactly these
+  // permits and roles.
+  const [bulkTargets, setBulkTargets] = useState<{ permitId: string; permitNo: string; role: string }[]>([]);
+  const [isPreparingBulk, setIsPreparingBulk] = useState(false);
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
 
   const toggleAuthPreference = async () => {
@@ -205,7 +210,7 @@ export default function ApproverInbox() {
     else setSelectedIds(new Set(filteredPermits.filter(p => !adhocPermitIds?.has(p.id)).map(p => p.id)));
   };
 
-  const handleBulkApprove = async (auth: AuthPayload, signature: string | null) => {
+  const openBulkApprove = async () => {
     const allTargets = filteredPermits.filter(p => selectedIds.has(p.id));
     // Requested (ad-hoc) approvals must be decided on the permit page.
     const skipped = allTargets.filter(p => adhocPermitIds?.has(p.id));
@@ -213,26 +218,40 @@ export default function ApproverInbox() {
     if (skipped.length > 0) {
       toast.info(`Skipped ${skipped.length} requested approval${skipped.length !== 1 ? 's' : ''} — open ${skipped.length !== 1 ? 'them' : 'it'} to review: ${skipped.map(p => p.permit_no).join(', ')}`);
     }
-    setBulkProgress({ done: 0, total: targets.length });
+    if (targets.length === 0) return;
+    setIsPreparingBulk(true);
+    try {
+      // Resolve the role per-permit. Different permits can have
+      // different active roles (a user may hold multiple approver
+      // roles spread across different workflows).
+      setBulkTargets(await Promise.all(targets.map(async p => ({
+        permitId: p.id,
+        permitNo: p.permit_no,
+        role: await getApprovalRole(p),
+      }))));
+      setBulkApproveDialogOpen(true);
+    } finally {
+      setIsPreparingBulk(false);
+    }
+  };
+
+  const handleBulkApprove = async (auth: AuthPayload, signature: string | null) => {
+    setBulkProgress({ done: 0, total: bulkTargets.length });
     let success = 0;
     let failed = 0;
-    for (const permit of targets) {
+    for (const { permitId, permitNo, role } of bulkTargets) {
       try {
-        // Resolve the role per-permit. Different permits can have
-        // different active roles (a user may hold multiple approver
-        // roles spread across different workflows).
-        const role = await getApprovalRole(permit);
         await secureApprove.mutateAsync({
-          permitId: permit.id,
+          permitId,
           role,
           approved: true,
-          auth,
+          auth: authForPermit(auth, permitId),
           signature,
           comments: '',
         });
         success++;
       } catch (e) {
-        console.error('Bulk approve failed for', permit.permit_no, e);
+        console.error('Bulk approve failed for', permitNo, e);
         failed++;
       }
       setBulkProgress(prev => prev ? { ...prev, done: prev.done + 1 } : prev);
@@ -440,8 +459,8 @@ export default function ApproverInbox() {
                 <Button
                   size="sm"
                   className="gap-1.5 bg-success text-success-foreground hover:bg-success/90"
-                  onClick={() => setBulkApproveDialogOpen(true)}
-                  disabled={secureApprove.isPending}
+                  onClick={openBulkApprove}
+                  disabled={secureApprove.isPending || isPreparingBulk}
                 >
                   <CheckCircle className="w-4 h-4" />
                   Approve {selectedIds.size}
@@ -688,7 +707,7 @@ export default function ApproverInbox() {
         isOpen={bulkApproveDialogOpen}
         onClose={() => !bulkProgress && setBulkApproveDialogOpen(false)}
         onConfirm={handleBulkApprove}
-        title={`Bulk Approve ${selectedIds.size} Permit${selectedIds.size !== 1 ? 's' : ''}`}
+        title={`Bulk Approve ${bulkTargets.length} Permit${bulkTargets.length !== 1 ? 's' : ''}`}
         description={
           bulkProgress
             ? `Approving ${bulkProgress.done} of ${bulkProgress.total}...`
@@ -696,7 +715,7 @@ export default function ApproverInbox() {
         }
         actionType="approve"
         isLoading={secureApprove.isPending || !!bulkProgress}
-        authBinding={{ role: 'helpdesk' }}
+        authBinding={{ role: 'helpdesk', batch: bulkTargets.map(({ permitId, role }) => ({ permitId, role })) }}
       />
 
 
