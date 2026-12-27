@@ -27,7 +27,11 @@ import { useSavedSignature } from '@/hooks/useSavedSignature';
  */
 export type AuthPayload =
   | { authMethod: 'password'; password: string }
-  | { authMethod: 'webauthn'; webauthn: { challengeId: string; assertion: unknown } };
+  | {
+      authMethod: 'webauthn';
+      // challengeIds is set for bulk approval; see authForPermit.
+      webauthn: { challengeId: string; challengeIds?: Record<string, string>; assertion: unknown };
+    };
 
 /**
  * The permit's work schedule window. Passed in as `scheduleEdit` to let an
@@ -74,12 +78,14 @@ interface SecureApprovalDialogProps {
   /**
    * Binding for the biometric path — the server issues a challenge bound
    * to these fields so the assertion cannot be replayed on another resource.
-   * Exactly one of permitId / gatePassId must be provided.
+   * Exactly one of permitId / gatePassId / batch must be provided.
    */
   authBinding: {
     permitId?: string;
     gatePassId?: string;
     role: string;
+    /** Bulk approve: every permit covered, with the role acted as on each. */
+    batch?: { permitId: string; role: string }[];
   };
 }
 
@@ -122,7 +128,7 @@ export function SecureApprovalDialog({
   const [error, setError] = useState<string | null>(null);
   const [authMethod, setAuthMethod] = useState<'password' | 'webauthn'>('password');
   const [webauthnPayload, setWebauthnPayload] = useState<
-    { challengeId: string; assertion: unknown } | null
+    { challengeId: string; challengeIds?: Record<string, string>; assertion: unknown } | null
   >(null);
   const [isVerifying, setIsVerifying] = useState(false);
   const [showSecurityNotice, setShowSecurityNotice] = useState(false);
@@ -190,6 +196,7 @@ export function SecureApprovalDialog({
         gatePassId: authBinding.gatePassId,
         role: authBinding.role,
         action: actionType,
+        batch: authBinding.batch,
       });
       if (result.ok === true) {
         setWebauthnPayload(result.data);

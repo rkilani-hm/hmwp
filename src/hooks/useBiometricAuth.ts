@@ -27,6 +27,8 @@ import { supabase } from "@/integrations/supabase/client";
 
 export interface BiometricAuthAssertion {
   challengeId: string;
+  // Bulk approval only: permit id -> the single-use challenge for that permit.
+  challengeIds?: Record<string, string>;
   // Serialized PublicKeyCredential (from @simplewebauthn/browser startAuthentication)
   // deno-lint-ignore no-explicit-any
   assertion: any;
@@ -150,21 +152,25 @@ export function useBiometricAuth() {
       gatePassId?: string;
       role: string;
       action: "approve" | "reject";
+      // Bulk approval: one fingerprint check covering exactly these permits.
+      batch?: { permitId: string; role: string }[];
     }): Promise<{ ok: true; data: BiometricAuthAssertion } | { ok: false; error: string }> => {
       if (!isSupported) return { ok: false, error: "WebAuthn not supported" };
 
       try {
-        const { options, challengeId } = await invokeEdge<{
+        const { batch, ...single } = binding;
+        const { options, challengeId, challengeIds } = await invokeEdge<{
           options: Parameters<typeof startAuthentication>[0]["optionsJSON"];
-          challengeId: string;
+          challengeId?: string;
+          challengeIds?: Record<string, string>;
         }>("webauthn-auth-challenge", {
           purpose: "approval",
-          binding,
+          ...(batch ? { batch } : { binding: single }),
         });
 
         const assertion = await startAuthentication({ optionsJSON: options });
 
-        return { ok: true, data: { challengeId, assertion } };
+        return { ok: true, data: { challengeId: challengeId ?? "", challengeIds, assertion } };
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Biometric authentication failed";
         if (msg.includes("NotAllowed") || msg.includes("cancelled") || msg.includes("AbortError")) {

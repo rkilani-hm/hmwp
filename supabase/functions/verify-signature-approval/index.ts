@@ -203,6 +203,22 @@ async function verifyWebAuthnAssertion(opts: {
     return { error: "Unknown credential. Please register this device." };
   }
 
+  // In a bulk approval the same assertion is presented once per permit, so its
+  // counter legitimately repeats. Accept a repeat only if this exact counter was
+  // already verified for another permit in the same batch.
+  const oldCounter = Number(credential.counter) || 0;
+  let minCounter = oldCounter;
+  if (binding.batchId && oldCounter > 0) {
+    const { data: verifiedSibling } = await serviceClient
+      .from("webauthn_challenges")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("consumed", true)
+      .contains("binding", { batchId: binding.batchId, verifiedCounter: oldCounter })
+      .limit(1);
+    if (verifiedSibling?.length) minCounter = oldCounter - 1;
+  }
+
   // 4. Verify the assertion signature
   const { rpID, origins } = getRpConfig();
 
@@ -216,7 +232,7 @@ async function verifyWebAuthnAssertion(opts: {
       credential: {
         id: credential.credential_id as string,
         publicKey: base64UrlToBytes(credential.public_key as string),
-        counter: Number(credential.counter) || 0,
+        counter: minCounter,
         transports: (credential.transports as AuthenticatorTransport[] | null) ?? undefined,
       },
     });
@@ -227,10 +243,9 @@ async function verifyWebAuthnAssertion(opts: {
 
     // 5. Update counter + last_used_at (detect cloned authenticators)
     const newCounter = verification.authenticationInfo.newCounter;
-    const oldCounter = Number(credential.counter) || 0;
     // Many platform authenticators (especially TouchID/FaceID) always return 0
     // for the counter. Only enforce monotonic-increase check when both sides > 0.
-    if (oldCounter > 0 && newCounter > 0 && newCounter <= oldCounter) {
+    if (oldCounter > 0 && newCounter > 0 && newCounter <= minCounter) {
       console.error(`Counter regression for credential ${credential.id}: ${oldCounter} -> ${newCounter}`);
       return { error: "Authenticator replay detected. Please re-register this device." };
     }
@@ -242,6 +257,15 @@ async function verifyWebAuthnAssertion(opts: {
         last_used_at: new Date().toISOString(),
       })
       .eq("id", credential.id);
+
+    if (binding.batchId) {
+      // Lets the rest of this batch through the counter check above.
+      const { error: markError } = await serviceClient
+        .from("webauthn_challenges")
+        .update({ binding: { ...binding, verifiedCounter: newCounter } })
+        .eq("id", challengeId);
+      if (markError) console.error("Failed to mark batch challenge verified:", markError);
+    }
 
     return { credentialRowId: credential.id as string };
   } catch (err) {
