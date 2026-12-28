@@ -77,9 +77,10 @@ serve(async (req) => {
       if (!resend) return json({ error: "An account with this email already exists." }, 409);
       userId = existing.id;
     } else {
-      // Create the tenant account. admin_created => the trigger lands it as
-      // account_status='approved' (admin-vetted) but assigns no role, so we add
-      // the tenant role explicitly. No password: the tenant sets it via the link.
+      // Create the tenant account. No password: the tenant sets it via the link.
+      // Supabase Auth inserts the user first and writes app_metadata in a second
+      // step, so handle_new_user() cannot see admin_created and lands the
+      // profile as 'pending'. The approval is therefore recorded below.
       const { data: created, error: createError } = await admin.auth.admin.createUser({
         email,
         email_confirm: true,
@@ -98,17 +99,27 @@ serve(async (req) => {
       }
       userId = created.user.id;
 
-      // Make sure profile carries the provided details (trigger may race metadata).
-      await admin.from("profiles").update({
+      // Approve the account (the inviting admin vetted it) and make sure the
+      // profile carries the provided details. If this fails the account stays in
+      // Pending Approvals, where an admin can still approve it.
+      const { error: profileError } = await admin.from("profiles").update({
         email,
         full_name: fullName || null,
         company_name: companyName || null,
+        account_status: "approved",
+        account_approved_at: new Date().toISOString(),
+        account_reviewed_by: user.id,
       }).eq("id", userId);
+      if (profileError) console.error("invite-tenant: approving the profile failed:", profileError);
 
-      // Assign the tenant role.
+      // Make sure the tenant role is there (the trigger normally adds it).
       const { data: tenantRole } = await admin.from("roles").select("id").eq("name", "tenant").maybeSingle();
       if (tenantRole?.id) {
-        await admin.from("user_roles").insert({ user_id: userId, role_id: tenantRole.id });
+        const { error: roleError } = await admin.from("user_roles").upsert(
+          { user_id: userId, role_id: tenantRole.id },
+          { onConflict: "user_id,role_id", ignoreDuplicates: true },
+        );
+        if (roleError) console.error("invite-tenant: assigning the tenant role failed:", roleError);
       }
     }
 

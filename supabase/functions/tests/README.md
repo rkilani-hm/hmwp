@@ -81,6 +81,18 @@ deno test --allow-read --allow-env --allow-net --allow-sys --node-modules-dir=no
   supabase/functions/tests/security_pass_three_edge.test.ts
 ```
 
+### Admin-created accounts — isolated
+
+`admin_created_accounts.test.ts` runs `invite-tenant` and `admin-create-user`
+against the real `handle_new_user()` trigger in in-memory PostgreSQL, creating
+users in Supabase Auth's order (insert first, `app_metadata` second). Accounts
+an admin creates must be approved; self sign-ups must stay pending.
+
+```bash
+deno test --no-lock --no-check --allow-read --allow-env --allow-net --allow-sys --allow-ffi --node-modules-dir=none \
+  supabase/functions/tests/admin_created_accounts.test.ts
+```
+
 ### Existing staging-only account-based suite
 
 The suite is a Deno test file. It needs **service-role** access to seed fixture
