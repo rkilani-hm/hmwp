@@ -6,6 +6,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { SESSION_ENDED_MESSAGE, throwIfSessionEnded } from '@/lib/session';
 import { toast } from 'sonner';
 
 export type WorkflowAuth =
@@ -61,6 +62,7 @@ export function useModifyPermitWorkflow() {
       );
 
       if (!response.ok) {
+        await throwIfSessionEnded(response.status);
         const errorData = await response.json().catch(() => ({}));
         throw new Error(errorData.error || 'Failed to modify workflow');
       }
@@ -74,6 +76,7 @@ export function useModifyPermitWorkflow() {
       toast.success('Workflow modified successfully');
     },
     onError: (error: Error) => {
+      if (error.message === SESSION_ENDED_MESSAGE) return; // already shown
       toast.error(error.message || 'Failed to modify workflow');
     },
   });
