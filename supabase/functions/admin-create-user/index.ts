@@ -176,14 +176,12 @@ serve(async (req) => {
       email,
       password,
       email_confirm: true, // Auto-confirm email
-      // app_metadata is server-only; handle_new_user trusts only this flag.
+      // Server-only marker. Supabase Auth writes app_metadata after inserting
+      // the user, so handle_new_user() cannot see it and treats the account as
+      // a self-signup: 'pending', with the tenant role. Both are put right below.
       app_metadata: { admin_created: 'true' },
       user_metadata: {
         full_name: fullName,
-        // Signals to the handle_new_user() trigger that this user was
-        // provisioned by an admin and should land as account_status='approved'
-        // immediately, bypassing the pending-approval queue. Self-signups
-        // omit this metadata and land as 'pending'.
         admin_created: 'true',
       },
     });
@@ -196,26 +194,42 @@ serve(async (req) => {
       );
     }
 
-    // Ensure profile is updated with correct email and full_name
-    // The trigger may run before the user metadata is fully populated
+    // Approve the account (an admin created it) and make sure the profile has
+    // the right email and full_name. If this fails the account stays in Pending
+    // Approvals, where an admin can still approve it.
     if (newUser.user) {
       const { error: profileError } = await supabaseAdmin
         .from("profiles")
-        .update({ 
+        .update({
           email: email,
           full_name: fullName,
-          company_name: companyName || undefined
+          company_name: companyName || undefined,
+          account_status: "approved",
+          account_approved_at: new Date().toISOString(),
+          account_reviewed_by: user.id,
         })
         .eq("id", newUser.user.id);
 
       if (profileError) {
         console.error("Error updating profile:", profileError);
       }
+
+      // Staff must not keep the tenant role the sign-up trigger gives.
+      const { data: tenantRole, error: tenantRoleError } = await supabaseAdmin
+        .from("roles").select("id").eq("name", "tenant").maybeSingle();
+      if (tenantRoleError) {
+        console.error("Error looking up the tenant role:", tenantRoleError);
+      } else if (tenantRole) {
+        const { error: removeError } = await supabaseAdmin
+          .from("user_roles")
+          .delete()
+          .eq("user_id", newUser.user.id)
+          .eq("role_id", tenantRole.id);
+        if (removeError) console.error("Error removing the tenant role:", removeError);
+      }
     }
 
-    // After the trigger runs, admin-created users have NO default
-    // role assigned (the trigger only assigns 'tenant' for self-
-    // signups). We add all the admin-specified roles here.
+    // Add the roles the admin chose.
     //
     // Note: the request schema already rejects 'tenant' in the roles
     // array, so this loop only ever inserts staff/approver roles.
