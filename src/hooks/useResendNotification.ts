@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { SESSION_ENDED_MESSAGE, throwIfSessionEnded } from '@/lib/session';
 import { toast } from 'sonner';
 import { parseEdgeFunctionError } from '@/utils/edgeFunctionErrors';
 
@@ -22,6 +23,7 @@ export function useResendNotification() {
       });
 
       if (error) {
+        await throwIfSessionEnded(error.context?.status);
         const userFriendlyMessage = parseEdgeFunctionError(error, data);
         throw new Error(userFriendlyMessage);
       }
@@ -38,6 +40,7 @@ export function useResendNotification() {
       });
     },
     onError: (error: Error) => {
+      if (error.message === SESSION_ENDED_MESSAGE) return; // already shown
       toast.error('Failed to resend notifications', {
         description: error.message,
       });

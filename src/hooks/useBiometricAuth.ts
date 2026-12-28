@@ -24,6 +24,7 @@ import {
   platformAuthenticatorIsAvailable,
 } from "@simplewebauthn/browser";
 import { supabase } from "@/integrations/supabase/client";
+import { throwIfSessionEnded } from "@/lib/session";
 
 export interface BiometricAuthAssertion {
   challengeId: string;
@@ -53,6 +54,7 @@ async function invokeEdge<T>(
     method,
   });
   if (error) {
+    await throwIfSessionEnded(error.context?.status);
     // supabase-js wraps non-2xx responses in a FunctionsHttpError where
     // .context is the raw Response object. The actual server-side
     // error message lives in that response body — calling .json() on

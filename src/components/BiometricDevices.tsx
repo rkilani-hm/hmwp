@@ -41,7 +41,8 @@ export function BiometricDevices() {
       const creds = await listCredentials();
       setCredentials(creds);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load devices');
+      const message = err instanceof Error ? err.message : 'Failed to load devices';
+      toast.error(message, { id: message });
     } finally {
       setLoading(false);
     }

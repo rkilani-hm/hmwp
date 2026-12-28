@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { parseEdgeFunctionError, readEdgeFunctionErrorBody } from '@/utils/edgeFunctionErrors';
+import { throwIfSessionEnded } from '@/lib/session';
 import { approveVerb } from '@/utils/actorVerb';
 import { notifyActiveApprovers } from './_shared';
 
@@ -246,6 +247,7 @@ export function useSecureApprovePermit() {
       );
 
       if (error) {
+        await throwIfSessionEnded(error.context?.status);
         const errorBody = await readEdgeFunctionErrorBody(error);
         const userFriendlyMessage = parseEdgeFunctionError(error, errorBody);
         console.error('Edge function error:', error, 'Body:', errorBody);
@@ -276,7 +278,7 @@ export function useSecureApprovePermit() {
         !message.toLowerCase().includes('password') &&
         !message.toLowerCase().includes('incorrect')
       ) {
-        toast.error(message);
+        toast.error(message, { id: message });
       }
     },
   });

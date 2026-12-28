@@ -42,6 +42,7 @@ import { cn } from '@/lib/utils';
 import { SecureApprovalDialog } from '@/components/SecureApprovalDialog';
 import type { AuthPayload } from '@/components/SecureApprovalDialog';
 import { authForPermit } from '@/utils/bulkApproval';
+import { SESSION_ENDED_MESSAGE } from '@/lib/session';
 import { ReworkDialog } from '@/components/ReworkDialog';
 import { ForwardPermitDialog } from '@/components/ForwardPermitDialog';
 import { toast } from 'sonner';
@@ -252,6 +253,11 @@ export default function ApproverInbox() {
         success++;
       } catch (e) {
         console.error('Bulk approve failed for', permitNo, e);
+        if (e instanceof Error && e.message === SESSION_ENDED_MESSAGE) {
+          // None of the remaining permits can be approved without signing in.
+          failed = bulkTargets.length - success;
+          break;
+        }
         failed++;
       }
       setBulkProgress(prev => prev ? { ...prev, done: prev.done + 1 } : prev);

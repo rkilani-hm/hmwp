@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { sessionHasEnded } from '@/lib/session';
 import { toast } from 'sonner';
 
 export type RoleName = string;
@@ -115,6 +116,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  // When the user comes back to this window, check that the login still exists,
+  // so they find out before filling in an approval. At most once a minute.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    let lastCheck = Date.now();
+    const check = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastCheck < 60_000) return;
+      lastCheck = Date.now();
+      sessionHasEnded().catch((err) => console.error('Session check failed (non-fatal):', err));
+    };
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [userId]);
 
   const fetchProfileAndRoles = async (authUser: User) => {
     const userId = authUser.id;
@@ -435,7 +455,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (user) {
       await logActivity(user.id, user.email || '', 'logout');
     }
-    await supabase.auth.signOut();
+    // Only this browser. The default scope ends the account's sessions on every
+    // device, so an idle PC would sign out someone working on another one.
+    await supabase.auth.signOut({ scope: 'local' });
     setProfile(null);
     setRoles([]);
     toast.success('Signed out successfully');
